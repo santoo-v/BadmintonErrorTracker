@@ -4,6 +4,8 @@ export const errors = [
   'Missed Drop', 'Missed Smash', 'Serve Fault', 'Other'
 ]
 
+export const shots = ['Clear', 'Drop', 'Smash']
+
 // A single player's half, from the net towards the baseline.
 export const zones = [
   'Front left', 'Front right',
@@ -60,7 +62,8 @@ export function selectEntries(entries, {player, date, match, set, from, to}) {
 export function analyse(entries) {
   const counts = Object.fromEntries(errors.map(type => [type, 0]))
   const heat = Object.fromEntries(zones.map(zone => [zone, 0]))
-  let tagged = 0, mapped = 0, drops = 0, smashes = 0
+  const shotsByType = Object.fromEntries(errors.map(type => [type, {Clear:0, Drop:0, Smash:0}]))
+  let tagged = 0, mapped = 0
   for (const e of entries) {
     counts[e.errorType]++
     if (e.zone) {
@@ -68,20 +71,20 @@ export function analyse(entries) {
       tagged++
       if (e.cell) mapped++
     }
-    if (e.shot === 'Drop') drops++
-    if (e.shot === 'Smash') smashes++
+    if (e.shot) shotsByType[e.errorType][e.shot]++
   }
   const ranking = errors.filter(type => counts[type])
     .map(type => ({type, count: counts[type], percent: Math.round(100 * counts[type] / entries.length)}))
     .sort((a, b) => b.count - a.count)
-  return { counts, ranking, heat, tagged, mapped, drops, smashes }
+  return { counts, ranking, heat, tagged, mapped, shotsByType }
 }
 
 // Only specialise the cue when an observed shot accounts for a majority of
 // all Net errors, including those without a shot tag.
-export function coachingPattern({ranking, drops, smashes}) {
+export function coachingPattern({ranking, shotsByType}) {
   const top = ranking[0]
   if (top?.type === 'Net') {
+    const {Drop:drops, Smash:smashes} = shotsByType.Net
     if (drops >= 2 && drops > top.count / 2) return 'Net on drops'
     if (smashes >= 2 && smashes > top.count / 2) return 'Net on smashes'
   }
@@ -131,7 +134,7 @@ export function readData(input) {
       || typeof e.id !== 'string' || !/^[\w-]{1,100}$/.test(e.id) || ids.has(e.id)
       || typeof e.timestamp !== 'string' || !Number.isFinite(Date.parse(e.timestamp))
       || new Date(e.timestamp).toISOString() !== e.timestamp
-      || (e.shot !== null && !(e.errorType === 'Net' && ['Drop', 'Smash'].includes(e.shot)))) invalid()
+      || (e.shot !== null && !shots.includes(e.shot))) invalid()
     ids.add(e.id)
     const {id, player, date, match, set, timestamp, errorType, shot, cell} = e
     const mapped = zoneFromCell(cell)

@@ -90,11 +90,37 @@ test('net shot labels add evidence without adding errors or guessing the missing
   nets[3].shot = 'Drop'
   nets[4].shot = 'Drop'
   const result = analyse(entries)
-  assert.equal(result.drops,5)
+  assert.equal(result.shotsByType.Net.Drop,5)
   assert.deepEqual(result.ranking[0],{type:'Net', count:7, percent:78})
   assert.equal(coachingPattern(result),'Net on drops')
   assert.equal(coachingPattern(analyse(nets.map(e=>({...e,shot:'Smash'})))),'Net on smashes')
   assert.deepEqual(analyse(sample().entries).ranking.map(r => r.type),errors)
+})
+
+test('only explicit shots count, separately for each type, without leaking into Net cues', () => {
+  const data = sample()
+  data.entries = [
+    {errorType:'Net',shot:'Drop'}, {errorType:'Net'}, {errorType:'Net'},
+    {errorType:'Out–Back',shot:'Clear',zone:'Back right'}, {errorType:'Out–Back'},
+    {errorType:'Out–Side',shot:'Drop'}, {errorType:'Out–Side',shot:'Drop'},
+    {errorType:'Other',shot:'Smash'}, {errorType:'Missed Smash'}, {errorType:'Missed Drop'}
+  ].map(({errorType, shot=null, zone=null},i) => ({
+    ...data.entries[0], id:'test-'+i, errorType, shot, zone, outcome:outcomeFor(errorType)
+  }))
+  // An older manual outcome remains in the backup without supplying a shot.
+  data.entries.at(-1).outcome = 'Net'
+  const copy = readData(JSON.stringify(data))
+  assert.deepEqual(copy,data)
+  const result = analyse(copy.entries)
+  assert.deepEqual(result.shotsByType.Net,{Clear:0,Drop:1,Smash:0})
+  assert.equal(result.shotsByType['Out–Back'].Clear,1)
+  assert.equal(result.shotsByType['Out–Side'].Drop,2)
+  assert.equal(result.shotsByType.Other.Smash,1)
+  assert.equal(result.shotsByType['Missed Smash'].Smash,0)
+  assert.equal(result.shotsByType['Missed Drop'].Drop,0)
+  assert.equal(result.counts.Net,3)
+  assert.equal(result.tagged,1)
+  assert.equal(coachingPattern(result),'Net')
 })
 
 test('history separates same-number matches by day and player, then breaks them down by set', () => {
@@ -132,7 +158,7 @@ test('invalid data is rejected before merge, including inconsistent zones and sh
   for (const bad of [
     {match:0}, {set:1.2}, {player:' '}, {player:'Unknown'}, {timestamp:'invalid'},
     {date:'2026-02-29'}, {errorType:'Smash'}, {cell:'R1C5'}, {cell:'R1C1'}, {zone:'Net'}, {zone:'Out'}, {zone:'Front centre'}, {outcome:'Out'}, {outcome:'Other'},
-    {shot:'Drive'}, {shot:'Drop',errorType:'Other'}, {id:''}
+    {shot:'Drive'}, {shot:''}, {id:''}
   ]) {
     assert.throws(() => parse({entries:[...data.entries.slice(1),{...data.entries[0],...bad}]}))
   }

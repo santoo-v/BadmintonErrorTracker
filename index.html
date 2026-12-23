@@ -39,7 +39,7 @@
           <button id="addPlayer"><i data-icon="addUser"></i></button>
         </div>
         <label class="picker date">
-          <i data-icon="calendar"></i><span id="day"></span><i data-icon="down"></i>
+          <i data-icon="calendar"></i><span><span id="today" data-da="I dag, ">Today, </span><span id="day"></span></span><i data-icon="down"></i>
           <input type="date" id="date" max="9999-12-31" class="overlay" required>
         </label>
         <div class="stepper">
@@ -61,28 +61,26 @@
             </div>
             <button id="undo"><i data-icon="undo"></i><span data-da="Fortryd">Undo</span></button>
           </div>
-          <div class="section-title">
-            <h2 data-da="Registrér fejl">Record error</h2>
-            <span class="tap-hint" data-da="Ét tryk pr. fejl">One tap per error</span>
+          <div class="section-title error-heading">
+            <h2 id="errorTitle" data-da="Fejl">Error</h2>
+            <div class="latest"><i data-icon="clock"></i><span id="last" aria-live="polite"></span></div>
           </div>
-          <div id="keypad"></div>
-          <div class="latest">
-            <i data-icon="clock"></i><span id="last" aria-live="polite"></span>
-            <div id="shots" hidden><button id="drop">Drop</button><button id="smash">Smash</button></div>
-          </div>
+          <div id="keypad" role="group" aria-labelledby="errorTitle"></div>
         </div>
         <section class="panel court-panel">
-          <div class="outcomes" role="group" aria-labelledby="outcomeTitle">
-            <strong id="outcomeTitle" data-da="Udfald">Outcome</strong>
-            <button data-outcome="Net">Net</button>
-            <button data-outcome="Out" data-da="Ud">Out</button>
-          </div>
-          <div class="section-title">
+          <section class="shot-row">
+            <div class="section-title" id="shotTitle">
+              <h2 data-da="Slagtype">Shot type</h2>
+              <span class="badge" data-da="Valgfrit">Optional</span>
+            </div>
+            <div id="shots" role="group" aria-labelledby="shotTitle"></div>
+          </section>
+          <div class="section-title" id="originTitle">
             <h2 data-da="Slået fra">Played from</h2>
             <span class="badge" data-da="Valgfrit">Optional</span>
           </div>
           <p data-da="Hvor stod spilleren ved den seneste fejl?">Where was the player on the last error?</p>
-          <div id="court" class="court"></div>
+          <div id="court" class="court" role="group" aria-labelledby="originTitle"></div>
           <div class="zone-line"><i data-icon="location"></i><span id="zone" aria-live="polite"></span>
             <button id="untag" hidden data-da="Fjern">Remove</button>
           </div>
@@ -175,8 +173,7 @@
         <label><span data-da="Sæt">Set</span><input type="number" id="editSet" min="1" max="999" required></label>
       </div>
       <label><span data-da="Fejl">Error</span><select id="editType"></select></label>
-      <label><span data-da="Slag">Shot</span><select id="editShot"></select></label>
-      <label><span data-da="Udfald">Outcome</span><select id="editOutcome"></select></label>
+      <label><span data-da="Slagtype">Shot type</span><select id="editShot"></select></label>
       <label><span data-da="Slået fra">Played from</span><select id="editZone"></select></label>
       <button class="btn primary" data-da="Gem ændringer">Save changes</button>
     </form>

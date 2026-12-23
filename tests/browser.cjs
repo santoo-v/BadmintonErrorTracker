@@ -50,6 +50,14 @@ async function run(browser) {
   await shot('desk')
   await resize(390,844)
   const record = key => tap('#keypad .' + key)
+  const stroke = name => tap('[data-shot="' + name + '"]')
+  const assertFresh = async () => {
+    const e = (await state()).entries.at(-1)
+    assert.equal(e.shot,null)
+    assert.equal(e.zone,null)
+    assert.equal(await p.locator('#shots [aria-pressed=true], #court [aria-pressed=true]').count(),0)
+    assert.equal(await p.locator('#shots button:enabled').count(),3)
+  }
   const zone = name => tap('#court [data-zone="' + name + '"]')
   const go = name => tap('[data-page="' + name + '"]')
   const top = () => p.evaluate(() => window.scrollTo(0,0))
@@ -70,7 +78,9 @@ async function run(browser) {
   await p.fill('#name', 'Freja')
   await tap('#profile .primary')
   assert.equal((await state()).entries[0].player, 'Freja')
-  await tap('#drop')
+  await assertFresh()
+  assert.equal(await p.locator('[data-outcome], #editOutcome').count(),0)
+  await stroke('Drop')
   await shot('tag')
   assert.equal((await state()).entries[0].outcome,'Net')
   for (const origin of ['Front left','Front right','Mid-front left','Mid-front right',
@@ -91,8 +101,9 @@ async function run(browser) {
   await top()
   for (let i=1; i<9; i++) {
     await record('net')
-    if (i<5) await tap('#drop')
-    if (i===6) await tap('#smash')
+    await assertFresh()
+    if (i<5) await stroke('Drop')
+    if (i===6) await stroke('Smash')
     if (i === 6 || i === 7) {
       await go('insights')
       assert.equal(await p.locator('.caution').isVisible(), i === 6)
@@ -109,30 +120,42 @@ async function run(browser) {
     }
   }
   for (const [type,count] of Object.entries({back:4,side:3,drop:3,smash:1,serve:2,other:1,wide:1})) {
-    for (let i=0; i<count; i++) await record(type)
+    for (let i=0; i<count; i++) {
+      await record(type)
+      await assertFresh()
+      if (type === 'back' && i < 3) await stroke('Clear')
+      if (type === 'side' && i === 1) await stroke('Drop')
+    }
     if (['back','side','wide'].includes(type)) {
       const entry = (await state()).entries.at(-1)
       assert.equal(entry.outcome,'Out')
       assert.equal(entry.zone,null)
-      assert.equal(await p.locator('[data-outcome=Out]').getAttribute('aria-pressed'),'true')
+      assert.equal(await p.locator('#shots button').count(),3)
     }
     if (type === 'drop') {
-      await tap('[data-outcome=Net]')
-      assert.equal((await state()).entries.at(-1).outcome,'Net')
-      await tap('[data-outcome=Out]')
-      assert.equal((await state()).entries.at(-1).outcome,'Out')
-      await tap('[data-outcome=Out]')
-      assert.equal((await state()).entries.at(-1).outcome,null)
+      await stroke('Drop')
+      await stroke('Drop')
+      await assertFresh()
     }
     if (type === 'wide') {
       await zone('Mid-back right')
+      await zone('Mid-back right')
+      await assertFresh()
+      await zone('Mid-back right')
+      await stroke('Clear')
+      await stroke('Smash')
+      assert.equal((await state()).entries.at(-1).shot, 'Smash')
       assert.equal((await state()).entries.at(-1).zone, 'Mid-back right')
       await top()
     }
   }
   assert.equal(await content('#total'), '24')
   await record('other')
+  await assertFresh()
+  await shot('fresh')
   await tap('#undo')
+  assert.equal(await p.locator('[data-shot=Smash]').getAttribute('aria-pressed'),'true')
+  assert.equal(await p.locator('[data-zone="Mid-back right"]').first().getAttribute('aria-pressed'),'true')
   assert.equal(await content('#total'), '24')
   await tap('#restore')
   assert.equal(await content('#total'), '25')
@@ -140,7 +163,7 @@ async function run(browser) {
   const entries = (await state()).entries
   assert.deepEqual(entries.filter(e=>e.zone).map(e=>e.zone), ['Back left','Back left','Mid-front left','Front right','Mid-back right'])
   assert.deepEqual(await p.locator('#keypad strong').allTextContents(), ['9','4','3','1','3','1','2','1'])
-  console.log('24 errors, 5 tags, net shot labels, undo and restore passed')
+  console.log('24 errors, fresh optional tags, either order, toggle, undo and restore passed')
   await tap('#setPlus')
   assert.equal(await content('#total'), '0')
   await record('drop')
@@ -176,7 +199,8 @@ async function run(browser) {
   assert.equal(await content('#ranking .rank:first-child strong'), 'Net')
   assert.equal(await content('#ranking .rank:first-child b'), '9')
   assert.equal(await content('#ranking .rank:first-child span'), '38%')
-  assert.equal(await content('#ranking .rank:first-child small'), '5 on drops · 1 on smashes')
+  assert.equal(await content('#ranking .rank:first-child small'), '5 drops · 1 smash · 3 unknown')
+  assert.equal(await content('#ranking .rank:nth-child(2) small'), '3 clears · 1 unknown')
   assert.match(await content('#coaching'), /Give your drops more room over the net/)
   assert.equal(await content('#coverage'), '5 of 24 errors tagged')
   assert.equal(await content('#heat [data-zone="Back left"] strong'), '2')
@@ -209,12 +233,13 @@ async function run(browser) {
   console.log('Player, match, set, date range, ranking, coaching, heatmap and trends passed')
   await go('history')
   await tap('.entry:first-child button:first-of-type')
-  await p.selectOption('#editType','Net')
-  await p.selectOption('#editShot','Smash')
+  await p.selectOption('#editType','Out–Side')
+  await p.selectOption('#editShot','Clear')
   await p.selectOption('#editZone','Front right')
   await tap('#editor .primary')
   assert.equal((await state()).entries.at(-2).zone,'Front right')
-  assert.equal((await state()).entries.at(-2).outcome,'Net')
+  assert.equal((await state()).entries.at(-2).outcome,'Out')
+  assert.equal((await state()).entries.at(-2).shot,'Clear')
   confirm(false)
   await tap('.entry:first-child button:last-child')
   assert.equal((await state()).entries.length,27)
@@ -225,6 +250,8 @@ async function run(browser) {
   const backup = await saveFile('#json')
   const csv = await saveFile('#csv')
   assert.equal(csv.trim().split('\n').length,27)
+  assert.match(csv, /"Out–Back","Clear"/)
+  assert.match(csv, /"Out–Back","","","","Out"/)
   assert.deepEqual(JSON.parse(backup), await state())
   confirm()
   await tap('#clear')

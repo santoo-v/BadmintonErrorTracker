@@ -5,7 +5,7 @@
 ## What to keep simple
 
 - Start on the eight error buttons. Keep their order fixed so a parent can learn the layout by touch. Avoid moving the most frequent error into a new position during play.
-- Save on the first tap. Extra context belongs beside the last entry or in History, and can always be skipped. Keep Undo within reach.
+- Save on the first tap. **Shot type** and **Played from** belong to that error alone. Leave both blank on every new error, even a repeat. Keep Undo within reach.
 - Make the first screen of Insights answer “What kept happening?” and “What can I say now?” Give the parent one short cue the child can act on. Keep the exercise for practice.
 - Every new field needs a concrete coaching question. Try answering it from existing events first. If it needs more input, try a one-time setting, a later annotation or a separate coach exercise.
 - Keep local history usable without a connection. Use a nickname and let families decide what they share.

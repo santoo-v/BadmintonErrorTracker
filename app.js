@@ -1,5 +1,5 @@
 import {
-  errors, zones, outcomeFor, localDay, emptyData, selectEntries, analyse, coachingPattern,
+  errors, shots, zones, outcomeFor, localDay, emptyData, selectEntries, analyse, coachingPattern,
   byMatch, validName, readData, mergeData, csv
 } from './tracker.mjs'
 import { icon } from './icons.mjs'
@@ -125,6 +125,7 @@ const lastEntry = () => currentEntries().at(-1)
 
 function record(errorType) {
   const id = crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
+  // No defaults from the last rally, even if the same error was tapped again.
   const entry = {
     id, ...data.session, timestamp: new Date().toISOString(),
     errorType, shot: null, outcome: outcomeFor(errorType), cell: null, zone: null
@@ -150,23 +151,17 @@ $('undo').onclick = () => {
 
 function tag(zone) {
   const entry = lastEntry()
-  if (entry) updateEntry(entry.id, {cell:null, zone})
+  if (entry) updateEntry(entry.id, {cell:null, zone:!entry.cell && zone === entry.zone ? null : zone})
 }
 $('untag').onclick = () => tag(null)
-for (const button of document.querySelectorAll('[data-outcome]')) {
+for (const shot of shots) {
+  const button = element('button', shot)
+  button.dataset.shot = shot
   button.onclick = () => {
-    const entry = lastEntry()
-    const {outcome} = button.dataset
-    if (entry && !outcomeFor(entry.errorType)) {
-      updateEntry(entry.id, {outcome:entry.outcome === outcome ? null : outcome})
-    }
-  }
-}
-for (const shot of ['Drop', 'Smash']) {
-  $(shot.toLowerCase()).onclick = () => {
     const e = lastEntry()
-    if (e?.errorType === 'Net') updateEntry(e.id, {shot:e.shot === shot ? null : shot})
+    if (e) updateEntry(e.id, {shot:e.shot === shot ? null : shot})
   }
+  $('shots').append(button)
 }
 
 function setSession(changes) {
@@ -181,8 +176,8 @@ function renderSession() {
     ['rename', t('Rename player…', 'Omdøb spiller…')], ['add', t('Add player…', 'Tilføj spiller…')]
   ], data.players.indexOf(s.player))
   $('date').value = s.date
-  $('day').textContent = s.date === localDay()
-    ? t('Today, ', 'I dag, ') + dayText(s.date, false) : dayText(s.date)
+  $('today').hidden = s.date !== localDay()
+  $('day').textContent = dayText(s.date, $('today').hidden)
   for (const key of ['match','set']) {
     $(key).textContent = s[key]
     $(key+'Minus').disabled = s[key] <= 1
@@ -287,15 +282,10 @@ function renderRecord() {
   }
   $('last').textContent = last
     ? t('Last', 'Sidst') + ' · ' + errorLabel(last.errorType) + ' · ' + timeText(last)
-    : t('No errors recorded yet', 'Ingen fejl registreret endnu')
-  $('shots').hidden = last?.errorType !== 'Net'
-  for (const button of document.querySelectorAll('[data-outcome]')) {
-    button.disabled = !last || !!outcomeFor(last.errorType)
-    button.setAttribute('aria-pressed', last?.outcome === button.dataset.outcome)
-  }
-  for (const shot of ['Drop','Smash']) {
-    $(shot.toLowerCase()).setAttribute('aria-pressed', last?.shot === shot)
-    label(shot.toLowerCase(), t('Net on a ', 'Net på ') + shot)
+    : t('Tap once to record', 'Tryk én gang for at registrere')
+  for (const button of $('shots').children) {
+    button.disabled = !last
+    button.setAttribute('aria-pressed', last?.shot === button.dataset.shot)
   }
   $('zone').textContent = last?.zone ? zoneText(last.zone) + (last.cell ? t(' (estimated)', ' (anslået)') : '')
     : t('No zone selected', 'Ingen zone valgt')
@@ -421,14 +411,30 @@ function renderReview() {
   else renderInsights(entries)
 }
 
+function shotBreakdown(counts, total) {
+  const names = {Clear:'clears', Drop:'drops', Smash:'smashes'}
+  const parts = []
+  let unknown = total
+  for (const shot of shots) {
+    const n = counts[shot]
+    if (!n) continue
+    const name = shot.toLowerCase()
+    parts.push(n + ' ' + t(n === 1 ? name : names[shot], name))
+    unknown -= n
+  }
+  if (!parts.length) return ''
+  if (unknown) parts.push(unknown + t(' unknown', ' ukendt'))
+  return parts.join(' · ')
+}
+
 function renderInsights(entries) {
-  const {ranking, drops, smashes, heat, tagged, mapped} = analyse(entries)
+  const {ranking, shotsByType, heat, tagged, mapped} = analyse(entries)
   const top = ranking[0]
   const coach = $('coaching')
   coach.replaceChildren()
   $('ranking').replaceChildren()
   if (top) {
-    const [cue, drill] = advice(coachingPattern({ranking, drops, smashes}))
+    const [cue, drill] = advice(coachingPattern({ranking, shotsByType}))
     const head = element('div', undefined, 'eyebrow')
     const early = entries.length < 8
     const heading = early ? t('Early indication', 'Tidligt tegn') : t('Next set', 'Næste sæt')
@@ -446,10 +452,8 @@ function renderInsights(entries) {
       bar.append(element('div'))
       bar.firstChild.style.width = (100 * r.count / entries.length) + '%'
       row.append(element('strong', errorLabel(r.type)), element('b', r.count), element('span', r.percent + '%'), bar)
-      if (r.type === 'Net' && (drops || smashes)) {
-        const notes = [drops && drops + t(' on drops',' på drop'), smashes && smashes + t(' on smashes',' på smash')]
-        row.append(element('small', notes.filter(Boolean).join(' · ')))
-      }
+      const breakdown = shotBreakdown(shotsByType[r.type], r.count)
+      if (breakdown) row.append(element('small', breakdown))
       $('ranking').append(row)
     }
   } else {
@@ -533,8 +537,7 @@ function renderLog(entries) {
   for (const e of entries.slice(-logLimit).reverse()) {
     const row = element('div', undefined, 'entry')
     const details = element('div')
-    const extra = e.outcome && !outcomeFor(e.errorType) ? (e.outcome === 'Out' ? t('Out','Ud') : 'Net') : null
-    const title = [errorLabel(e.errorType), e.shot, extra, e.player].filter(Boolean).join(' · ')
+    const title = [errorLabel(e.errorType), e.shot, e.player].filter(Boolean).join(' · ')
     const time = dayText(e.date) + ' · ' + timeText(e) + ' · ' + sessionText(e)
     details.append(element('strong', title), element('div', time))
     if (e.zone) details.append(element('div', t('From ', 'Fra ') + zoneText(e.zone)
@@ -557,18 +560,8 @@ function edit(entry) {
   options('editPlayer', data.players.map(p => [p,p]), entry.player)
   options('editType', errors.map(type => [type, errorLabel(type)]), entry.errorType)
   const none = ['', t('None','Ingen')]
-  options('editShot', [none, ['Drop','Drop'], ['Smash','Smash']], entry.shot || '')
+  options('editShot', [none, ...shots.map(shot => [shot,shot])], entry.shot || '')
   options('editZone', [none, ...zones.map(z => [z, zoneText(z)])], entry.zone || '')
-  options('editOutcome', [none, ['Net','Net'], ['Out',t('Out','Ud')]], entry.outcome || '')
-  function refreshFields() {
-    const type = $('editType').value
-    $('editShot').parentElement.hidden = type !== 'Net'
-    const implied = outcomeFor(type)
-    $('editOutcome').disabled = !!implied
-    $('editOutcome').value = implied || (type === entry.errorType && entry.outcome) || ''
-  }
-  $('editType').onchange = refreshFields
-  refreshFields()
   $('editor').showModal()
   $('editForm').onsubmit = event => {
     event.preventDefault()
@@ -577,8 +570,9 @@ function edit(entry) {
     updateEntry(entry.id, {
       player:$('editPlayer').value, date:$('editDate').value,
       match:Number($('editMatch').value), set:Number($('editSet').value), errorType,
-      shot:errorType === 'Net' ? $('editShot').value || null : null,
-      outcome:$('editOutcome').value || null, cell:zone === entry.zone ? entry.cell : null, zone
+      shot:$('editShot').value || null,
+      outcome:errorType === entry.errorType ? entry.outcome : outcomeFor(errorType),
+      cell:zone === entry.zone ? entry.cell : null, zone
     })
     $('editor').close()
     if (!storageBlocked && !writeFailed) notice(t('Changes saved', 'Ændringer gemt'))
