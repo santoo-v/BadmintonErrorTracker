@@ -16,6 +16,45 @@
 
 Keep **BadmintonStat** on the comparison list. Confirm the exact product before attributing features to it. When reviewing an interface, give a parent the same short task on each version. Time the first entry, watch whether they miss the next rally, then ask what they would tell the child. Compare how easily they can answer without help.
 
+## Proposed next feature — shots the player could not return
+
+**Did the player miss their own smash, or did an opponent's smash get past them?** Those are different practice questions. The current **Missed Smash** button describes the player's own attempt. We also need a way to record a shot that landed in before the player could touch it.
+
+The current log does not distinguish forced from unforced errors. A well-placed shot can beat a player who did everything right. Let the parent record what they saw and leave any judgement about pressure, reachability or fault to a coach reviewing the play.
+
+### One tap for a missed return
+
+Try a single **No return** button (Danish **Ikke returneret**) beside the existing keypad. Keep the eight error buttons in their familiar positions. One tap saves the observation immediately, with the same player, match, set, time and Undo behaviour.
+
+| What the parent sees | Tap once | Optional detail |
+| --- | --- | --- |
+| An opponent's smash goes untouched past the player | No return | Incoming shot → Smash |
+| The player lunges for a drop but arrives late | No return | Incoming shot → Drop |
+| A deep clear lands in behind the player | No return | Incoming shot → Clear |
+| The player misses an incoming serve completely | No return | Incoming shot → Serve |
+| The player reaches a smash but blocks it into the net | Net | In History, add Incoming shot → Smash if known |
+| The player's own smash goes long | Out–Back | Shot type → Smash |
+| The opponent's shot lands out untouched | Skip | No entry |
+
+Record each incident once. If the player made contact and the reply went into the net or out, use that existing error button. In doubles, skip an individual tag when it is unclear whose shot it was.
+
+### Reuse the optional controls
+
+- After **No return**, change **Shot type** to **Incoming shot**. Start with Smash, Drop, Clear, Drive, Net shot and Serve. Leave it blank if unsure.
+- Change **Played from** to **Landed in**. Reuse the eight zones on the child's side. Mark where the shuttle landed only if visible. There was no contact point to record.
+- Clear both fields on every new tap. Return to the usual labels on the next player error. Never require a mode switch or a follow-up tap.
+- Store the incoming shot and landing zone separately from the player's own shot and origin. Keep earlier **Missed Smash** and **Missed Drop** entries unchanged. Include the distinction in editing, Undo, JSON and CSV.
+
+### What a coach could learn
+
+Show **No returns** separately from player errors. Keep the existing error percentages and **Played from** heatmap intact. A separate **Landed in** map can show where untouched shuttles finished. Report how many observations have each tag.
+
+> Eight shots went unreturned. Five were smashes, two were drops and one was unidentified. Three of the five smashes landed in the mid-back right zone.
+
+That observation suggests a question for the next set. **Can the player get ready for the next shot on the right?** Try one cue, “Racket up before they hit.” At practice, feed ten controlled smashes to alternating sides and count how many the player returns. The match log alone cannot give a smash-return percentage because it omits successful returns. A landing spot alone cannot explain why the player missed.
+
+In the next parent trial, include an untouched smash, a block into the net and a missed attacking smash. Check that a first-time user records each once, can tell who hit the smash and gets back to watching before the next rally.
+
 ## A chess-style database of observations
 
 A history of individual events gives us a practical starting point for the “Lichess for badminton” idea. Each observation can be revisited, mapped to a square, corrected and used by new analyses years later. V1 already keeps a versioned, portable list of events with IDs. Keep this data as the source for summaries. A server can wait until there is a specific sharing need.
