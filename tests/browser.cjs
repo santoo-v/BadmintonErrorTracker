@@ -1,25 +1,13 @@
 // Run from the repository root with playwright-core available to Node.
 const assert = require('node:assert/strict')
-const http = require('node:http')
 const fs = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
-const { chromium } = require('playwright-core')
+const { chromium, webkit } = require('playwright-core')
+const preview = require('../preview.cjs')
 
 const base = '/BadmintonErrorTracker/'
-const mime = {html:'text/html', css:'text/css', js:'text/javascript', mjs:'text/javascript',
-  svg:'image/svg+xml', webmanifest:'application/manifest+json'}
-const server = http.createServer(async (req, res) => {
-  const name = req.url.slice(base.length) || 'index.html'
-  const type = mime[name.split('.').at(-1)]
-  if (!req.url.startsWith(base) || !/^[\w.-]+$/.test(name) || !type) return res.writeHead(404).end()
-  try {
-    const file = await fs.readFile(name)
-    res.writeHead(200, {'Content-Type': type + '; charset=utf-8'}).end(file)
-  } catch {
-    res.writeHead(404).end()
-  }
-})
+const server = preview(base)
 
 async function run(browser) {
   const context = await browser.newContext({
@@ -27,11 +15,19 @@ async function run(browser) {
   })
   const p = await context.newPage()
   const url = 'http://127.0.0.1:' + server.address().port + base
+  for (const resource of ['.git/config','auth.js','README.md','tests/browser.cjs']) {
+    assert.equal((await fetch(url + resource)).status,404)
+  }
   const issues = []
   p.on('pageerror', error => { console.error(error); issues.push(error.message) })
   p.on('request', r => { if (!r.url().startsWith(url) && !r.url().startsWith('blob:')) issues.push(r.url()) })
   p.setDefaultTimeout(4500)
   const tap = selector => p.locator(selector).tap()
+  // WebKit commits a typed date on blur, when it dispatches the change event.
+  const fillDate = async (selector, date) => {
+    await p.fill(selector,date)
+    await p.locator(selector).blur()
+  }
   const content = selector => p.locator(selector).textContent()
   const state = () => p.evaluate(() => JSON.parse(localStorage.getItem('shuttlelog.v1')))
   const shot = async name => {
@@ -45,6 +41,7 @@ async function run(browser) {
   await p.goto(url)
   await p.waitForFunction(() => document.querySelector('#status').textContent === 'Offline ready')
   await noOverflow()
+  assert.ok(await p.locator('#playerName').evaluate(el => el.scrollWidth <= el.clientWidth))
   await shot('phone')
   await resize(1366,920)
   await shot('desk')
@@ -62,6 +59,11 @@ async function run(browser) {
   const go = name => tap('[data-page="' + name + '"]')
   const top = () => p.evaluate(() => window.scrollTo(0,0))
   const confirm = (yes = true) => p.once('dialog', d => yes ? d.accept() : d.dismiss())
+  const opponent = async name => {
+    await tap('#opponent')
+    await p.fill('#opponentName',name)
+    await tap('#opponentForm .primary')
+  }
   const saveFile = async id => {
     const [download] = await Promise.all([p.waitForEvent('download'), tap(id)])
     return fs.readFile(await download.path(), 'utf8')
@@ -74,10 +76,14 @@ async function run(browser) {
   assert.equal(await content('#total'), '1')
   assert.equal((await state()).entries[0].player, 'Player 1')
   console.log('Offline first tap to saved entry:', Date.now() - start, 'ms')
+  await opponent('  Ida  ')
+  assert.equal(await content('#opponent'),'vs Ida')
+  assert.equal(await content('#total'),'1')
   await p.selectOption('#player','rename')
   await p.fill('#name', 'Freja')
   await tap('#profile .primary')
   assert.equal((await state()).entries[0].player, 'Freja')
+  assert.equal((await state()).opponents[0].player,'Freja')
   await assertFresh()
   assert.equal(await p.locator('[data-outcome], #editOutcome').count(),0)
   await stroke('Drop')
@@ -166,10 +172,21 @@ async function run(browser) {
   console.log('24 errors, fresh optional tags, either order, toggle, undo and restore passed')
   await tap('#setPlus')
   assert.equal(await content('#total'), '0')
+  assert.equal(await content('#opponent'),'vs Ida')
   await record('drop')
+  confirm(false)
+  await opponent('Ida L')
+  await tap('#matchDialog .close')
+  assert.equal(await content('#opponent'),'vs Ida')
+  confirm()
+  await opponent('Ida L')
   await tap('#setMinus')
+  assert.equal(await content('#opponent'),'vs Ida L')
   assert.equal(await content('#total'), '24')
   await tap('#matchPlus')
+  assert.equal(await content('#opponent'),'Opponent')
+  assert.equal(await content('#set'),'1')
+  await opponent('Sofie')
   await record('serve')
   await tap('#addPlayer')
   await p.fill('#name','   ')
@@ -177,13 +194,16 @@ async function run(browser) {
   assert.ok(await p.locator('#profile').isVisible())
   await p.fill('#name','Lucas')
   await tap('#profile .primary')
+  assert.equal(await content('#opponent'),'Opponent')
   await record('smash')
   await p.reload()
   assert.equal(await content('#playerName'), 'Lucas')
   assert.equal(await content('#total'), '1')
   await p.selectOption('#player', '0')
+  assert.equal(await content('#opponent'),'vs Sofie')
   assert.equal(await content('#last').then(s=>s.includes('Serve Fault')), true)
   await tap('#matchMinus')
+  assert.equal(await content('#opponent'),'vs Ida L')
   assert.equal(await content('#total'), '24')
   await noOverflow()
   await shot('set')
@@ -193,6 +213,7 @@ async function run(browser) {
   await shot('insights')
   await resize(390,844)
   await shot('cue')
+  assert.match(await content('#scope'), /vs Ida L/)
   await p.locator('#heat').scrollIntoViewIfNeeded()
   await shot('heat')
   await top()
@@ -212,8 +233,20 @@ async function run(browser) {
   await tap('#all')
   assert.match(await content('#scope'), /26 errors/)
   assert.match(await content('#trends'), /Net was the most frequent error in 1 of 2 matches/)
+  assert.match(await content('#trends'), /Match 2 vs Sofie/)
   assert.equal(await p.locator('.sets').count(),2)
   assert.deepEqual(await p.locator('.trend:not(.names) b:first-of-type').allTextContents(), ['9','0'])
+  await tap('#filters')
+  await p.selectOption('#filterOpponent','Sofie')
+  assert.match(await content('#scope'), /vs Sofie · 1 error$/)
+  assert.equal(await content('#ranking .rank:first-child strong'),'Serve Fault')
+  assert.equal(await content('#coverage'),'0 of 1 errors tagged')
+  await p.selectOption('#filterOpponent','Ida L')
+  assert.match(await content('#scope'), /vs Ida L · 25 errors$/)
+  assert.equal(await p.locator('.sets > div').count(),2)
+  assert.equal(await content('#coverage'),'5 of 25 errors tagged')
+  await tap('#all')
+  await tap('#filters')
   await p.selectOption('#filterPlayer', 'Lucas')
   assert.match(await content('#scope'), /1 error$/)
   assert.ok(await p.locator('.caution').isVisible())
@@ -223,16 +256,28 @@ async function run(browser) {
   await p.selectOption('#filterMatch', '1')
   await p.selectOption('#filterSet', '2')
   assert.match(await content('#scope'), /1 error$/)
-  await p.fill('#from', '2099-12-01')
+  await fillDate('#from', '2099-12-01')
   assert.match(await content('#scope'), /0 errors$/)
   assert.equal(await p.locator('.caution').count(),0)
-  await p.fill('#from', entries[0].date)
-  await p.fill('#to', entries[0].date)
+  await fillDate('#from', entries[0].date)
+  await fillDate('#to', entries[0].date)
   assert.match(await content('#scope'), /1 error$/)
   await noOverflow()
   console.log('Player, match, set, date range, ranking, coaching, heatmap and trends passed')
   await go('history')
+  assert.match(await content('.entry:first-child'), /vs Sofie/)
+  await tap('#filters')
+  await p.selectOption('#filterOpponent','Ida L')
+  const selected = await saveFile('#exportView')
+  assert.equal(selected.trim().split('\n').length,26)
+  assert.ok(selected.trim().split('\r\n').slice(1).every(row => row.endsWith(',"Ida L"')))
+  await tap('#all')
+  await tap('#filters')
   await tap('.entry:first-child button:first-of-type')
+  assert.match(await content('#editOpponent'), /Sofie/)
+  await p.fill('#editMatch','1')
+  assert.match(await content('#editOpponent'), /Ida L/)
+  await p.fill('#editMatch','2')
   await p.selectOption('#editType','Out–Side')
   await p.selectOption('#editShot','Clear')
   await p.selectOption('#editZone','Front right')
@@ -267,6 +312,16 @@ async function run(browser) {
   await upload(backup)
   await p.locator('#transfer').waitFor({state:'hidden'})
   assert.deepEqual(await state(), JSON.parse(backup))
+  const conflict = JSON.parse(backup)
+  conflict.opponents[0].name = 'Another opponent'
+  await tap('#backup')
+  const conflictDialog = p.waitForEvent('dialog')
+  await upload(JSON.stringify(conflict))
+  const refusal = await conflictDialog
+  assert.match(refusal.message(),/different opponents/)
+  await refusal.accept()
+  assert.deepEqual(await state(), JSON.parse(backup))
+  await tap('#transfer .close')
   await tap('#backup')
   const alert = p.waitForEvent('dialog')
   await upload('{"version":1,"entries":[]}')
@@ -276,8 +331,10 @@ async function run(browser) {
   assert.deepEqual(await state(), JSON.parse(backup))
   await p.reload()
   assert.equal(await content('#total'), '24')
+  assert.equal(await content('#opponent'),'vs Ida L')
   assert.deepEqual(await state(), JSON.parse(backup))
   await tap('#da')
+  assert.equal(await content('#opponent'),'mod Ida L')
   assert.equal(await content('#keypad .serve span'),'Servefejl')
   console.log('Edit, delete and cancel, CSV, JSON, clear, restore, duplicate import, offline reload and Danish passed')
 
@@ -326,6 +383,35 @@ async function run(browser) {
   await other.close()
   await resize(390,844)
   const {session} = await state()
+  const legacyV2 = JSON.parse(backup)
+  legacyV2.version = 2
+  delete legacyV2.opponents
+  await p.evaluate(backup => {
+    localStorage.setItem('shuttlelog.v1',JSON.stringify(backup))
+    localStorage.setItem('shuttlelog.language','en')
+  },legacyV2)
+  await p.reload()
+  assert.deepEqual(await state(),{...legacyV2,version:3,opponents:[]})
+  assert.equal(await content('#opponent'),'Opponent')
+  await opponent('A'.repeat(60))
+  await p.reload()
+  await noOverflow()
+  await go('insights')
+  await noOverflow()
+  await tap('#filters')
+  await noOverflow()
+  await go('record')
+  await fillDate('#date','2025-01-03')
+  assert.equal(await content('#opponent'),'Opponent')
+  assert.equal(await content('#total'),'0')
+  await fillDate('#date',session.date)
+  assert.equal(await content('#opponent'),'vs ' + 'A'.repeat(60))
+  assert.equal(await content('#total'),'24')
+  confirm()
+  await opponent('')
+  assert.deepEqual((await state()).opponents,[])
+  assert.deepEqual((await state()).entries,legacyV2.entries)
+  console.log('Offline v2 upgrade, opponent filtering, import conflicts, long names, date switching and removal passed')
   const legacy = {
     version:1, players:[session.player], session,
     entries:[
@@ -341,7 +427,8 @@ async function run(browser) {
   },legacy)
   await p.reload()
   const migrated = await state()
-  assert.equal(migrated.version,2)
+  assert.equal(migrated.version,3)
+  assert.deepEqual(migrated.opponents,[])
   assert.deepEqual(migrated.entries.map(e => e.zone),['Back left','Back left','Front right',null])
   assert.deepEqual(migrated.entries.map(e => e.outcome),[null,'Out','Net',null])
   await go('insights')
@@ -373,7 +460,8 @@ async function run(browser) {
 
 async function main() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  const browser = await chromium.launch({channel:process.env.BROWSER || 'msedge', headless:true})
+  const browser = process.env.BROWSER === 'webkit' ? await webkit.launch()
+    : await chromium.launch({channel:process.env.BROWSER || 'msedge', headless:true})
   console.log('Browser', browser.version())
   try { await run(browser) } finally { await browser.close() }
 }

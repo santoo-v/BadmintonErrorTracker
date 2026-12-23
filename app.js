@@ -1,6 +1,6 @@
 import {
   errors, shots, zones, outcomeFor, localDay, emptyData, selectEntries, analyse, coachingPattern,
-  byMatch, validName, readData, mergeData, csv
+  byMatch, validName, readData, mergeData, csv, opponentFor, setOpponent, namedEntries
 } from './tracker.mjs'
 import { icon } from './icons.mjs'
 
@@ -19,9 +19,9 @@ try {
   if (saved !== null) {
     const stored = JSON.parse(saved)
     data = readData(stored)
-    // Replace v1 in one write only after validating every entry. The browser
+    // Upgrade in one write only after validating every entry. The browser
     // keeps the original value if storage is full.
-    if (stored.version === 1) {
+    if (stored.version !== data.version) {
       try { localStorage.setItem(storageKey, JSON.stringify(data)) }
       catch { writeFailed = true }
     }
@@ -40,6 +40,9 @@ const errorLabel = type => t(type, ['Net', 'Ud–Bag', 'Ud–Side', 'Ud–Bred',
   'Misset smash', 'Servefejl', 'Andet'][errors.indexOf(type)])
 const errorCount = count => count + ' ' + t(count === 1 ? 'error' : 'errors', 'fejl')
 const sessionText = s => t(`Match ${s.match} · Set ${s.set}`, `Kamp ${s.match} · Sæt ${s.set}`)
+const versus = name => name ? t('vs ', 'mod ') + name : ''
+const opponentNames = () => [...new Set(data.opponents.map(item => item.name))]
+  .sort((a,b) => a.localeCompare(b, locale()))
 const locale = () => t('en-GB', 'da-DK')
 const dayText = (date, includeYear = true) => new Date(date + 'T12:00:00').toLocaleDateString(locale(), {
   day: 'numeric', month: 'short', year: includeYear ? 'numeric' : undefined
@@ -172,6 +175,11 @@ function setSession(changes) {
 function renderSession() {
   const s = data.session
   $('playerName').textContent = s.player
+  const opponent = opponentFor(data)
+  $('opponent').firstElementChild.innerHTML = icon(opponent ? 'edit' : 'plus', 16)
+  $('opponent').lastElementChild.textContent = versus(opponent) || t('Opponent', 'Modstander')
+  label('opponent', opponent ? t('Edit opponent', 'Ret modstander') + ' · ' + opponent
+    : t('Add opponent (optional)', 'Tilføj modstander (valgfrit)'))
   options('player', [...data.players.map((name,i) => [i,name]),
     ['rename', t('Rename player…', 'Omdøb spiller…')], ['add', t('Add player…', 'Tilføj spiller…')]
   ], data.players.indexOf(s.player))
@@ -198,6 +206,38 @@ $('date').onchange = () => {
   } else renderSession()
 }
 $('date').onclick = () => $('date').showPicker?.()
+
+$('opponent').onclick = () => {
+  const {player, date, match} = data.session
+  $('matchTitle').textContent = t('Match ', 'Kamp ') + match
+  $('matchPlayer').textContent = player + ' · ' + dayText(date)
+  $('knownOpponents').replaceChildren(...opponentNames().map(name => new Option(name, name)))
+  $('opponentName').value = opponentFor(data)
+  $('opponentName').setCustomValidity('')
+  $('matchDialog').showModal()
+  $('opponentName').focus()
+  $('opponentName').select()
+}
+$('opponentName').oninput = () => $('opponentName').setCustomValidity('')
+$('opponentForm').onsubmit = event => {
+  event.preventDefault()
+  const name = $('opponentName').value.trim()
+  if (name && !validName(name)) {
+    $('opponentName').setCustomValidity(t('Use a name or nickname.', 'Brug et navn eller kaldenavn.'))
+    $('opponentName').reportValidity()
+    return
+  }
+  const old = opponentFor(data)
+  if (old && old !== name && !confirm(t(
+    `Change the opponent for every set in match ${data.session.match} against ${old}?`,
+    `Ret modstanderen for alle sæt i kamp ${data.session.match} mod ${old}?`
+  ))) return
+  $('matchDialog').close()
+  if (old !== name) {
+    save(setOpponent(data, name))
+    renderSession()
+  }
+}
 
 let renaming
 function playerDialog(rename) {
@@ -232,9 +272,9 @@ $('profileForm').onsubmit = event => {
     return
   }
   const players = renaming ? data.players.map(p => p === old ? player : p) : [...data.players, player]
-  const entries = renaming ? data.entries.map(e => e.player === old ? {...e, player} : e) : data.entries
+  const rename = items => renaming ? items.map(e => e.player === old ? {...e, player} : e) : items
   $('profile').close()
-  save({...data, players, entries, session:{...data.session, player}})
+  save({...data, players, entries:rename(data.entries), opponents:rename(data.opponents), session:{...data.session, player}})
   renderSession()
 }
 
@@ -369,10 +409,10 @@ $('filterPlayer').onchange = e => {
   logLimit = 30
   renderReview()
 }
-for (const id of ['from','to','filterMatch','filterSet']) {
+for (const id of ['from','to','filterMatch','filterSet','filterOpponent']) {
   $(id).onchange = () => {
     filter = {player:filter.player, from:$('from').value, to:$('to').value,
-      match:Number($('filterMatch').value), set:Number($('filterSet').value)}
+      match:Number($('filterMatch').value), set:Number($('filterSet').value), opponent:$('filterOpponent').value}
     logLimit = 30
     renderReview()
   }
@@ -387,12 +427,16 @@ function renderReview() {
   $('reviewTitle').textContent = history ? t('History','Historik') : t('Insights','Indsigt')
   const players = data.players.map(p => [p,p])
   options('filterPlayer', [['',t('All players','Alle spillere')], ...players], filter.player)
-  const {from, to, match, set} = filter
-  const thisMatch = match === s.match && from === s.date && to === s.date
+  const {from, to, match, set, opponent} = filter
+  const thisMatch = !opponent && match === s.match && from === s.date && to === s.date
+  const allMatches = !from && !to && !match && !set && !opponent
   $('current').setAttribute('aria-pressed', thisMatch && set === s.set)
   $('whole').setAttribute('aria-pressed', thisMatch && !set)
-  $('all').setAttribute('aria-pressed', !from && !to && !match && !set)
-  $('showAll').hidden = !from && !to && !match && !set
+  $('all').setAttribute('aria-pressed', allMatches)
+  $('showAll').hidden = allMatches
+  const names = opponentNames()
+  $('filterOpponent').parentElement.hidden = !names.length
+  options('filterOpponent', [['',all], ...names.map(name => [name,name])], opponent || '')
   for (const [field,id] of [['match','filterMatch'],['set','filterSet']]) {
     const numbers = new Set([s[field], ...data.entries.map(e => e[field])])
     if (filter[field]) numbers.add(filter[field])
@@ -400,12 +444,14 @@ function renderReview() {
   }
   $('from').value = from || ''
   $('to').value = to || ''
-  const entries = selectEntries(data.entries, filter)
+  const entries = selectEntries(namedEntries(data), filter)
+  const against = opponent || (filter.player && match && from && from === to
+    ? opponentFor(data, {player:filter.player, date:from, match}) : '')
   const range = from && from === to ? dayText(from)
     : [from && t('From ', 'Fra ') + dayText(from), to && t('To ', 'Til ') + dayText(to)].filter(Boolean).join(' · ')
   $('scope').textContent = from && to && from > to
     ? t('Choose an end date on or after the start date.', 'Slutdatoen skal ligge på eller efter startdatoen.')
-    : [range, match && t('Match ', 'Kamp ') + match, set && t('Set ', 'Sæt ') + set, errorCount(entries.length)]
+    : [range, match && t('Match ', 'Kamp ') + match, versus(against), set && t('Set ', 'Sæt ') + set, errorCount(entries.length)]
       .filter(Boolean).join(' · ')
   if (history) renderLog(entries)
   else renderInsights(entries)
@@ -498,6 +544,7 @@ function renderTrends(entries, leaders) {
     if (counts[type] === ranking[0].count) timesTop++
     const row = element('div', undefined, 'trend')
     const name = element('strong', dayText(group.date) + ' · ' + t('Match ', 'Kamp ') + group.match
+      + (group.opponent ? ' ' + versus(group.opponent) : '')
       + ' · ' + errorCount(group.entries.length))
     if (!filter.player) name.prepend(group.player + ' · ')
     row.append(name, ...leaders.map(({type}) => element('b', counts[type])))
@@ -537,7 +584,7 @@ function renderLog(entries) {
   for (const e of entries.slice(-logLimit).reverse()) {
     const row = element('div', undefined, 'entry')
     const details = element('div')
-    const title = [errorLabel(e.errorType), e.shot, e.player].filter(Boolean).join(' · ')
+    const title = [errorLabel(e.errorType), e.shot, e.player, versus(e.opponent)].filter(Boolean).join(' · ')
     const time = dayText(e.date) + ' · ' + timeText(e) + ' · ' + sessionText(e)
     details.append(element('strong', title), element('div', time))
     if (e.zone) details.append(element('div', t('From ', 'Fra ') + zoneText(e.zone)
@@ -558,6 +605,16 @@ function edit(entry) {
   $('editMatch').value = entry.match
   $('editSet').value = entry.set
   options('editPlayer', data.players.map(p => [p,p]), entry.player)
+  const destination = () => ({
+    player:$('editPlayer').value, date:$('editDate').value, match:Number($('editMatch').value)
+  })
+  const showOpponent = () => {
+    const name = opponentFor(data, destination())
+    $('editOpponent').hidden = !name
+    $('editOpponent').textContent = t('Opponent · ', 'Modstander · ') + name
+  }
+  for (const id of ['editPlayer','editDate','editMatch']) $(id).oninput = showOpponent
+  showOpponent()
   options('editType', errors.map(type => [type, errorLabel(type)]), entry.errorType)
   const none = ['', t('None','Ingen')]
   options('editShot', [none, ...shots.map(shot => [shot,shot])], entry.shot || '')
@@ -568,8 +625,7 @@ function edit(entry) {
     const errorType = $('editType').value
     const zone = $('editZone').value || null
     updateEntry(entry.id, {
-      player:$('editPlayer').value, date:$('editDate').value,
-      match:Number($('editMatch').value), set:Number($('editSet').value), errorType,
+      ...destination(), set:Number($('editSet').value), errorType,
       shot:$('editShot').value || null,
       outcome:errorType === entry.errorType ? entry.outcome : outcomeFor(errorType),
       cell:zone === entry.zone ? entry.cell : null, zone
@@ -593,8 +649,8 @@ function download(format, entries) {
 }
 $('backup').onclick = () => $('transfer').showModal()
 $('json').onclick = () => download('json')
-$('csv').onclick = () => download('csv', data.entries)
-$('exportView').onclick = () => download('csv', selectEntries(data.entries, filter))
+$('csv').onclick = () => download('csv', namedEntries(data))
+$('exportView').onclick = () => download('csv', selectEntries(namedEntries(data), filter))
 $('import').onclick = () => $('file').click()
 $('file').onchange = async () => {
   const file = $('file').files[0]
@@ -611,6 +667,11 @@ $('file').onchange = async () => {
     save(merged)
     notice(t('Imported ', 'Indlæst · ') + errorCount(added))
   } catch (error) {
+    if (error.message === 'Opponent conflict') {
+      alert(t('The same player, date and match number have different opponents. Nothing imported.',
+        'Samme spiller, dato og kampnummer har forskellige modstandere. Intet indlæst.'))
+      return
+    }
     alert(error.message === 'Conflict'
       ? t('An error with the same ID has different details. Nothing imported.', 'En fejl med samme ID er ændret. Intet indlæst.')
       : t('Choose a valid ShuttleLog JSON backup. Nothing imported.', 'Vælg en gyldig ShuttleLog JSON-fil. Intet indlæst.'))

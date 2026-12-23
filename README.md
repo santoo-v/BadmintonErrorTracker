@@ -11,10 +11,16 @@ These phone previews use invented practice data.
 ## Courtside in five steps
 
 1. **Open once with a connection** before going to the hall. Wait for the green check and **Offline ready**. On a narrow phone only the icon may fit. Open the same address in the same browser when offline.
-2. **Start immediately** as Player 1 in today's first match and set. Tap the player name to rename it, including earlier entries, or switch players. The person with a plus adds a new player. Use the calendar for a different date.
+2. **Start immediately** as Player 1 in today's first match and set. Tap the player name to rename it, switch or add a player. Use the calendar for a different date. Tap **+ Opponent** to add a nickname whenever you have a moment.
 3. **Tap one mistake** after a rally. The button count and set total change immediately. Tap **Undo** to remove the last mistake in this set. **Restore** brings it back for a few seconds. There is no need to enter successful shots.
 4. **Add detail only if convenient.** For the last error, choose **Clear**, **Drop** or **Smash** under **Shot type** and tap the player's position under **Played from**. Either order works. Skip either detail or both. Tap a selection again to clear it.
-5. **Open Insights between sets.** Read the first cue to the player. Return to Record and press **+** beside Set for the next set. Changing Match returns to Set 1. Changing date starts at Match 1, Set 1. Returning to an existing combination brings back its tally.
+5. **Open Insights between sets.** Read the first cue to the player. Return to Record and press **Set +** to keep the opponent and start the next set. Press **Match +** for the next match, even for a rematch. It opens Set 1. Changing date starts at Match 1, Set 1. Returning to an existing combination brings back its tally and opponent.
+
+### Recognise a match by opponent
+
+The opponent is optional. Add it before play or after the last rally. Tap **vs** and the name to correct it, or clear the field and save to remove it. This updates all sets of the selected match. Each player has their own match numbers for each date. Use a fresh number for each match that day.
+
+To see whether net errors keep coming up against a particular opponent, open **Insights → All matches → Filters → Opponent**. The cue, shot counts, heatmap and match trends now cover just those meetings. Use the same nickname each time and distinguish opponents who share a first name. History offers the same filter for a coach's CSV.
 
 ### Which button?
 
@@ -63,19 +69,20 @@ These are simple suggestions for practice. A parent or coach can adapt them to t
 
 - In **Insights** or **History**, choose **Transfer data → Export JSON** to back up all players, the current session and all entries. Save the file outside the browser before clearing site data or changing phones.
 - To share a player's selected games, filter **History** and choose **Export CSV** above the log. This includes all matching entries, even if the list has a **Show more** button. **Transfer data → Export CSV** includes all players. Check names before sharing.
-- **Import JSON** validates a complete v1 or v2 backup, previews the number of new entries and asks for confirmation. A fresh or cleared tracker restores the backup's players and session. Otherwise it merges players by name and errors by ID, keeping the active session. Exact duplicates are skipped. Invalid files or conflicting versions of the same ID stop the import without changing existing data. Imports can restore entries previously deleted on this device.
+- **Import JSON** validates a complete v1, v2 or v3 backup, previews the number of new entries and asks for confirmation. A fresh or cleared tracker restores the backup's players and session. Otherwise it merges players by name and errors by ID, keeping the active session. Exact duplicates are skipped. Invalid files, conflicting versions of the same ID or different opponent names for the same player, day and match number stop the import without changing existing data. Imports can restore entries previously deleted on this device.
 - CSV is a UTF-8 spreadsheet export with a header row. Names that could be interpreted as formulas are prefixed with an apostrophe. Use JSON for restoring data.
-- **Clear all local data** removes the tracker’s players and entries in this browser after confirmation. It leaves the offline app and language preference in place.
+- **Clear all local data** removes the tracker’s players, opponent names and entries in this browser after confirmation. It leaves the offline app and language preference in place.
 
 ## Data format
 
-The browser keeps the original localStorage key `shuttlelog.v1` so old data can be upgraded in place. The saved object and new JSON backups use format version 2. The EN/DA choice is stored separately. A short valid example follows.
+The browser keeps the original localStorage key `shuttlelog.v1` so old data can be upgraded in place. The saved object and new JSON backups use format version 3. Older backups start with no named opponents. The EN/DA choice is stored separately. A short valid example follows.
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "players": ["Freja"],
   "session": {"player": "Freja", "date": "2026-03-19", "match": 1, "set": 1},
+  "opponents": [{"player": "Freja", "date": "2026-03-19", "match": 1, "name": "Ida L"}],
   "entries": [
     {
       "id": "sample-1",
@@ -95,9 +102,10 @@ The browser keeps the original localStorage key `shuttlelog.v1` so old data can 
 ```
 
 - The player name has 1–60 characters. Match and set are positive integers up to 999. The date is the selected local playing day. The timestamp is the UTC instant of recording and stays unchanged on edit. On a new day the app reopens with the last player and today's date.
+- `opponents` holds one name (1–60 characters) per named match. An unnamed match has no row. A label stays available even if the last error is undone. Moving an error to another match in History uses that match's opponent. CSV includes the opponent on each row. Check both players' names before sharing.
 - `errorType` uses the eight English button names, including the en dash in the three Out categories. `shot` is null until explicitly set to Clear, Drop or Smash. This applies to every category, including Missed Drop and Missed Smash. The UI language never changes the file format.
 - `outcome` remains in JSON and CSV for compatibility. New records derive it from Net or an Out category and otherwise leave it null. Existing values survive import and editing of optional details. The app never converts an old outcome into a guessed shot type.
-- `zone` is one of the eight English names below, or null when the player’s position was not tagged. `cell` is null for all new entries. CSV retains the original columns and appends `outcome`.
+- `zone` is one of the eight English names below, or null when the player’s position was not tagged. `cell` is null for all new entries. CSV retains the original columns, including `outcome`, and appends `opponent`.
 
 ### Upgrading earlier 32-cell records
 
@@ -119,12 +127,12 @@ Earlier records may describe the shuttle's landing point. Player orientation was
 The app is static HTML, CSS, ES modules, SVG and a service worker. It needs no build, API key, external font or runtime package. Serve the repository over HTTP on localhost or HTTPS. Opening the HTML directly as a file will not support the service worker.
 
 ```sh
-python -m http.server 8000 --bind 127.0.0.1
+node preview.cjs
 ```
 
 Open [the local tracker](http://127.0.0.1:8000/). The manifest, assets and worker use relative paths for a GitHub Pages project site. When changing shell files, increment the cache version in `sw.js` and update its file list as needed. Close existing tabs to let a new worker take over.
 
-Run the ten data tests with Node.js. The browser test additionally needs `playwright-core` available to Node and an installed Edge browser. Set `BROWSER=chrome` for installed Chrome. The optional test dependency can live outside the project. Set `SCREENSHOTS=1` to capture previews in the OS temporary directory.
+Run the data tests with Node.js. The browser test additionally needs `playwright-core` available to Node and an installed Edge browser. Set `BROWSER=chrome` for installed Chrome or `BROWSER=webkit` for Playwright WebKit. The optional test dependency can live outside the project. Set `SCREENSHOTS=1` to capture previews in the OS temporary directory.
 
 ```sh
 node --test tests/tracker.test.mjs
@@ -135,8 +143,9 @@ node tests/browser.cjs
 
 | Check | Result |
 | --- | --- |
-| Data tests, Node 24 | 10 passed, including all 32 legacy cells, eight origin totals, independent shot counts, validation, date boundaries, grouping, CSV and merge behaviour |
-| Offline Edge, simulated touch at 390 × 844 | First tap saved immediately. Recorded 24 mistakes across all eight types, undid an extra tap and restored it |
+| Data tests, Node 24 | 12 passed, including all 32 legacy cells, eight origin totals, independent shot counts, validation, date boundaries, grouping, CSV and merge behaviour |
+| Offline Edge and WebKit, simulated touch at 390 × 844 | First tap saved immediately. Recorded 24 mistakes across all eight types, undid an extra tap and restored it |
+| Opponents | Added a nickname after the first error, corrected it across sets and checked filtering, CSV, conflicting names, offline v2 upgrade and removal |
 | Switching and review | Passed player, match, set and date filters, individual edit, cancelled delete and confirmed delete |
 | Optional details | Checked that all eight categories start blank on each tap. Tagged shot and origin in either order, changed them, cleared them and verified Undo restores the previous entry's details |
 | Analysis | 9/24 Net, 38%, 5 drops, 1 smash, 3 unknown. Out–Back had 3 clears and 1 unknown. Drop cue selected. Five tagged entries across four zones, two in Back left. Checked the cue at seven and eight errors |
@@ -146,7 +155,7 @@ node tests/browser.cjs
 
 ## Limitations and future work
 
-- The first visit needs a connection to cache the app. Offline reload needs a browser that permits service workers and keeps site data. Installation options vary by browser. These checks used desktop Edge with mobile emulation. Physical phones, Safari and a real courtside session still need testing.
+- The first visit needs a connection to cache the app. Offline reload needs a browser that permits service workers and keeps site data. Installation options vary by browser. These checks used desktop Edge and WebKit with mobile emulation. Physical phones, Safari and a real courtside session still need testing.
 - Use one recording tab and distinct player nicknames. Browser storage has limited capacity and can be cleared or evicted. The local JSON snapshot is rewritten on each change. If a storage warning appears, export JSON before closing the tab. There is no automatic cloud backup.
 - Firebase Auth, the Google sign-in flow, Firestore reads/writes, profile documents, remote SDK imports and both client configurations were removed from the running app. `auth.js` remains as an inactive file. The previous version is recoverable at Git commit `9d96d5a`. Existing cloud records are untouched and are not migrated by this version.
 - [Product direction](PRODUCT_DIRECTION.md) describes the courtside trial, interface references and a chess-style history of events and court blocks. Priorities are clearer patterns over many matches, portable player histories and practice ideas. Scoring or scoreboards, accounts and cloud sync, video and AI, payments, virtual practice games and BadmintonPlayer integration remain outside v1 and can be considered separately.

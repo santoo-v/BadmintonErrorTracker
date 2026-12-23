@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   errors, zones, outcomeFor, zoneFromCell, localDay, emptyData, selectEntries, analyse,
-  coachingPattern, byMatch, validName, readData, mergeData, csv
+  coachingPattern, byMatch, validName, readData, mergeData, csv, setOpponent, opponentFor, namedEntries
 } from '../tracker.mjs'
 
 const sample = () => {
@@ -53,7 +53,8 @@ test('all 32 original cells fold into eight zones, using both halves and preserv
     }
   }
   const upgraded = readData(JSON.stringify(old))
-  assert.equal(upgraded.version,2)
+  assert.equal(upgraded.version,3)
+  assert.deepEqual(upgraded.opponents,[])
   const {heat, tagged, mapped} = analyse(upgraded.entries)
   assert.equal(tagged,32)
   assert.equal(mapped,32)
@@ -135,6 +136,51 @@ test('history separates same-number matches by day and player, then breaks them 
   assert.deepEqual(groups.map(g => g.sets.size), [1,1,2,1])
 })
 
+test('one opponent covers the entire match, including earlier sets, without changing errors', () => {
+  const data = sample()
+  data.entries[1].set = 2
+  data.entries[2].match = 2
+  data.entries[3].match = 3
+  const first = setOpponent(data,'Søren')
+  assert.equal(first.entries,data.entries)
+  assert.equal(opponentFor(first, data.entries[1]),'Søren')
+  assert.equal(opponentFor(first, data.entries[2]),'')
+  assert.equal(opponentFor(first, {...data.session,player:'Anna'}),'')
+  assert.equal(opponentFor(first, {...data.session,date:'2026-03-20'}),'')
+  const second = setOpponent({...first,session:{...data.session,match:2}},'Søren')
+  const both = selectEntries(namedEntries(second),{opponent:'Søren'})
+  assert.equal(both.length,7)
+  assert.deepEqual(byMatch(both).map(group => [group.opponent,group.sets.size]),[['Søren',2],['Søren',1]])
+  assert.equal(analyse(both).tagged,7)
+  const changed = setOpponent(second,'Ella')
+  assert.equal(opponentFor(changed),'Ella')
+  assert.equal(opponentFor(changed, data.entries[0]),'Søren')
+  assert.equal(opponentFor(setOpponent(changed,'')),'')
+  assert.throws(() => setOpponent(second,' '))
+})
+
+test('opponent backups support v2 upgrades, empty matches, duplicate imports and conflict detection', () => {
+  const {opponents,...old} = sample()
+  old.version = 2
+  const data = readData(old)
+  assert.deepEqual(data,sample())
+  const named = setOpponent(data,'Ida')
+  assert.deepEqual(readData(JSON.stringify(named)),named)
+  assert.deepEqual(mergeData(data,named),named)
+  assert.deepEqual(mergeData(named,named),named)
+  assert.deepEqual(mergeData(named,data),named)
+  const empty = setOpponent({...data,entries:[],session:{...data.session,match:2}},'Mia')
+  const merged = mergeData(empty,named)
+  assert.equal(opponentFor(merged),'Mia')
+  assert.equal(opponentFor(merged,data.session),'Ida')
+  assert.throws(() => mergeData(named,setOpponent(data,'Else')), /Opponent conflict/)
+  for (const opponents of [undefined,{},[...named.opponents,...named.opponents],
+    ...[{name:' '},{name:'a'.repeat(61)},{match:0},{player:'missing'},{date:'bad'}]
+      .map(change => [{...named.opponents[0],...change}])]) {
+    assert.throws(() => readData({...named,opponents}))
+  }
+})
+
 test('versioned backups round-trip and repeated import is idempotent', () => {
   const data = sample()
   const backup = readData(JSON.stringify(data))
@@ -151,7 +197,7 @@ test('versioned backups round-trip and repeated import is idempotent', () => {
 test('invalid data is rejected before merge, including inconsistent zones and shots', () => {
   const data = sample()
   const parse = changes => readData(JSON.stringify({...data, ...changes}))
-  assert.throws(() => parse({version:3}))
+  assert.throws(() => parse({version:4}))
   assert.throws(() => parse({players:['']}))
   assert.throws(() => parse({session:{...data.session, set:0}}))
   assert.throws(() => parse({entries:[...data.entries, data.entries[0]]}))
@@ -166,8 +212,9 @@ test('invalid data is rejected before merge, including inconsistent zones and sh
 
 test('CSV preserves accented characters, escapes quotes and neutralises formulas', () => {
   const e = sample().entries[0]
-  const rows = csv([{...e,player:'Åse, "Lyn"'},{...e,player:'=2+2'}]).split('\r\n')
-  assert.equal(rows[0].slice(1), 'id,player,date,match,set,timestamp,errorType,shot,cell,zone,outcome')
+  const rows = csv([{...e,player:'Åse, "Lyn"',opponent:'=1+2'},{...e,player:'=2+2'}]).split('\r\n')
+  assert.equal(rows[0].slice(1), 'id,player,date,match,set,timestamp,errorType,shot,cell,zone,outcome,opponent')
+  assert.ok(rows[1].endsWith(`"'=1+2"`))
   assert.ok(rows[1].includes('"Åse, ""Lyn"""'))
   assert.ok(rows[2].includes(`"'=2+2"`))
 })

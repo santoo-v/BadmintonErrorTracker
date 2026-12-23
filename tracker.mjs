@@ -46,15 +46,43 @@ export function localDay(now = new Date()) {
 
 export function emptyData() {
   return {
-    version: 2,
+    version: 3,
     players: ['Player 1'],
     session: { player: 'Player 1', date: localDay(), match: 1, set: 1 },
+    opponents: [],
     entries: []
   }
 }
 
-export function selectEntries(entries, {player, date, match, set, from, to}) {
+// A name labels a match across all sets. Two matches against the same
+// opponent still have different numbers, even on the same day.
+export function matchKey({player, date, match}) {
+  return JSON.stringify([player, date, match])
+}
+
+export function opponentFor(data, match = data.session) {
+  const key = matchKey(match)
+  return data.opponents.find(item => matchKey(item) === key)?.name || ''
+}
+
+export function setOpponent(data, name) {
+  if (name !== '' && !validName(name)) throw new Error('Invalid opponent')
+  const {player, date, match} = data.session
+  const key = matchKey(data.session)
+  const opponents = data.opponents.filter(item => matchKey(item) !== key)
+  if (name) opponents.push({player, date, match, name})
+  return {...data, opponents}
+}
+
+// Join names only for review and CSV. No changes to past errors, IDs or timestamps.
+export function namedEntries(data) {
+  const names = new Map(data.opponents.map(item => [matchKey(item), item.name]))
+  return data.entries.map(e => ({...e, opponent:names.get(matchKey(e)) || ''}))
+}
+
+export function selectEntries(entries, {player, date, match, set, from, to, opponent}) {
   return entries.filter(e => (!player || player === e.player)
+    && (!opponent || opponent === e.opponent)
     && (!date || date === e.date) && (!match || match === e.match)
     && (!set || set === e.set) && (!from || e.date >= from) && (!to || e.date <= to))
 }
@@ -95,9 +123,9 @@ export function coachingPattern({ranking, shotsByType}) {
 export function byMatch(entries) {
   const matches = new Map()
   for (const entry of entries) {
-    const {player, date, match, set} = entry
-    const key = JSON.stringify([player, date, match])
-    if (!matches.has(key)) matches.set(key, {player, date, match, sets: new Map(), entries: []})
+    const {player, date, match, set, opponent} = entry
+    const key = matchKey(entry)
+    if (!matches.has(key)) matches.set(key, {player, date, match, opponent, sets: new Map(), entries: []})
     const group = matches.get(key)
     group.entries.push(entry)
     if (!group.sets.has(set)) group.sets.set(set, [])
@@ -112,22 +140,39 @@ export function validName(name) {
     && name.length <= 60 && !/[\x00-\x1f\x7f]/.test(name)
 }
 
-function validSession(s, players) {
+function validNumber(n) {
+  return Number.isInteger(n) && n > 0 && n <= 999
+}
+
+function validMatch(s, players) {
   return s && players.has(s.player) && typeof s.date === 'string'
     && /^\d{4}-\d{2}-\d{2}$/.test(s.date) && !s.date.startsWith('0000')
     && Number.isFinite(Date.parse(s.date)) && new Date(s.date).toISOString().startsWith(s.date)
-    && [s.match, s.set].every(n => Number.isInteger(n) && n > 0 && n <= 999)
+    && validNumber(s.match)
+}
+
+function validSession(s, players) {
+  return validMatch(s, players) && validNumber(s.set)
 }
 
 // Parse a complete backup before changing anything. Only copy known fields.
 export function readData(input) {
   const data = typeof input === 'string' ? JSON.parse(input) : input
   const invalid = () => { throw new Error('Invalid backup') }
-  if (![1,2].includes(data?.version) || !Array.isArray(data.players) || !Array.isArray(data.entries)) invalid()
+  if (![1,2,3].includes(data?.version) || !Array.isArray(data.players) || !Array.isArray(data.entries)) invalid()
   const players = new Set(data.players)
   if (players.size !== data.players.length || !data.players.every(validName)
     || !validSession(data.session, players)) invalid()
   const { player, date, match, set } = data.session
+  const labels = data.version === 3 ? data.opponents : []
+  if (!Array.isArray(labels)) invalid()
+  const matches = new Set()
+  const opponents = labels.map(item => {
+    if (!validMatch(item, players) || !validName(item.name) || matches.has(matchKey(item))) invalid()
+    matches.add(matchKey(item))
+    const {player, date, match, name} = item
+    return {player, date, match, name}
+  })
   const ids = new Set()
   const entries = data.entries.map(e => {
     if (!validSession(e, players) || !errors.includes(e.errorType)
@@ -148,12 +193,18 @@ export function readData(input) {
       || ![null, 'Net', 'Out'].includes(outcome) || (implied && outcome !== implied)) invalid()
     return {id, player, date, match, set, timestamp, errorType, shot, outcome, cell, zone}
   })
-  return {version: 2, players: data.players, session: {player, date, match, set}, entries}
+  return {version: 3, players: data.players, session: {player, date, match, set}, opponents, entries}
 }
 
 export function mergeData(current, backup) {
-  if (!current.entries.length && current.players.length === 1 && current.players[0] === 'Player 1') {
+  if (!current.entries.length && !current.opponents.length && current.players.length === 1 && current.players[0] === 'Player 1') {
     return backup
+  }
+  const opponents = new Map(current.opponents.map(item => [matchKey(item), item]))
+  for (const item of backup.opponents) {
+    const key = matchKey(item)
+    if (opponents.has(key) && opponents.get(key).name !== item.name) throw new Error('Opponent conflict')
+    opponents.set(key, item)
   }
   const ids = new Map(current.entries.map(e => [e.id, e]))
   const added = []
@@ -165,12 +216,13 @@ export function mergeData(current, backup) {
   return {
     ...current,
     players: [...new Set([...current.players, ...backup.players])],
+    opponents: [...opponents.values()],
     entries: [...current.entries, ...added].sort((a,b) => a.timestamp.localeCompare(b.timestamp))
   }
 }
 
 export function csv(entries) {
-  const fields = ['id','player','date','match','set','timestamp','errorType','shot','cell','zone','outcome']
+  const fields = ['id','player','date','match','set','timestamp','errorType','shot','cell','zone','outcome','opponent']
   const rows = entries.map(e => fields.map(field => {
     let value = String(e[field] ?? '')
     // Keep names that look like spreadsheet formulas as literal text.

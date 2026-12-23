@@ -30,13 +30,16 @@
     <p id="warning" role="alert" hidden></p>
     <section id="record">
       <div class="session panel">
-        <div class="person">
-          <label class="picker">
-            <i class="avatar" data-icon="user"></i>
-            <strong id="playerName"></strong><i data-icon="down"></i>
-            <select id="player" class="overlay"></select>
-          </label>
-          <button id="addPlayer"><i data-icon="addUser"></i></button>
+        <div class="players">
+          <div class="person">
+            <label class="picker">
+              <i class="avatar" data-icon="user"></i>
+              <strong id="playerName"></strong><i data-icon="down"></i>
+              <select id="player" class="overlay"></select>
+            </label>
+            <button id="addPlayer"><i data-icon="addUser"></i></button>
+          </div>
+          <button id="opponent" aria-haspopup="dialog"><i></i><span></span></button>
         </div>
         <label class="picker date">
           <i data-icon="calendar"></i><span><span id="today" data-da="I dag, ">Today, </span><span id="day"></span></span><i data-icon="down"></i>
@@ -106,6 +109,7 @@
           <label><span data-da="Sæt">Set</span><select id="filterSet"></select></label>
           <label><span data-da="Fra">From</span><input id="from" type="date"></label>
           <label><span data-da="Til">To</span><input id="to" type="date"></label>
+          <label class="opponent-filter"><span data-da="Modstander">Opponent</span><select id="filterOpponent"></select></label>
         </div>
       </div>
       <p class="summary" id="scope" aria-live="polite"></p>
@@ -153,6 +157,16 @@
       <button class="btn primary" data-da="Gem">Save</button>
     </form>
   </dialog>
+  <dialog id="matchDialog" aria-labelledby="matchTitle">
+    <form id="opponentForm">
+      <div class="section-title"><h2 id="matchTitle"></h2><button type="button" class="close"><i data-icon="close"></i></button></div>
+      <p id="matchPlayer"></p>
+      <label><span data-da="Modstander (valgfrit)">Opponent (optional)</span><input id="opponentName" maxlength="60" autocomplete="off" list="knownOpponents"></label>
+      <datalist id="knownOpponents"></datalist>
+      <p data-da="Navnet gælder alle sæt i denne kamp. Brug + ved Kamp til en ny kamp.">This name applies to every set in this match. For a new match, use + beside Match.</p>
+      <button class="btn primary" data-da="Gem">Save</button>
+    </form>
+  </dialog>
   <dialog id="transfer">
     <div class="section-title"><h2 data-da="Flyt data">Transfer data</h2><button class="close"><i data-icon="close"></i></button></div>
     <p data-da="Data gemmes kun i denne browser. Gem alle spillere og kampe som JSON til gendannelse eller CSV til et regneark.">Data stays in this browser. Save all players and matches as JSON for backup or CSV for a spreadsheet.</p>
@@ -172,6 +186,7 @@
         <label><span data-da="Kamp">Match</span><input type="number" id="editMatch" min="1" max="999" required></label>
         <label><span data-da="Sæt">Set</span><input type="number" id="editSet" min="1" max="999" required></label>
       </div>
+      <p id="editOpponent" hidden></p>
       <label><span data-da="Fejl">Error</span><select id="editType"></select></label>
       <label><span data-da="Slagtype">Shot type</span><select id="editShot"></select></label>
       <label><span data-da="Slået fra">Played from</span><select id="editZone"></select></label>
