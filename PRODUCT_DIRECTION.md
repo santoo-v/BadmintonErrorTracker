@@ -2,12 +2,29 @@
 
 **Give a parent one useful thing to say between sets.** They should be able to watch their child play, glance down for one tap after a mistake and look up again. Invest in what the app can work out from those taps.
 
+## Start with the insight
+
+**Before asking a parent for another tap, write the sentence they would see in Insights.** What would the player try next set, or what would the coach practise differently? If the answer stays the same without that detail, leave it off the recording screen.
+
+Work backwards from the decision. Use existing entries first. Ask for optional detail only when a parent can see it clearly and it changes the advice. If the question needs every attempt or a judgement about technique, save it for a practice drill.
+
+| What the parent could learn | What changes | Least input needed |
+| --- | --- | --- |
+| “Net was the top error in four of the last five matches.” | Practise clearing the net with more margin. | Rank existing error counts by match. No extra tap. |
+| “Of nine net errors, five were tagged Drop, one Smash and three had no shot tag.” | Focus the next drill on drop shots clearing the tape. | **Net** plus **Drop** when seen. Leave unknown shots blank. |
+| “At practice, six of ten smashes came back.” | Repeat the same drill next week to check progress. | Count returns out of ten feeds at practice. The courtside log omits successful returns. |
+
+### Try six favourites as shortcuts
+
+Keep the current eight buttons for now. In a trial, let parents pin six frequent mistakes per player and reach the rest through **More**. Keep the buttons in place during play. A favourite like **Drop into net** would save one **Net** entry tagged **Drop** in one tap. The next ordinary **Net** starts with a blank shot type and location.
+
+Grow the library only when a choice saves taps for a useful observation or leads to a different cue or drill. There is no target number of mistakes to catalogue.
+
 ## What to keep simple
 
 - Start on the eight error buttons. Keep their order fixed so a parent can learn the layout by touch. Avoid moving the most frequent error into a new position during play.
 - Save on the first tap. **Shot type** and **Played from** belong to that error alone. Leave both blank on every new error, even a repeat. Keep Undo within reach.
 - Make the first screen of Insights answer “What kept happening?” and “What can I say now?” Give the parent one short cue the child can act on. Keep the exercise for practice.
-- Every new field needs a concrete coaching question. Try answering it from existing events first. If it needs more input, try a one-time setting, a later annotation or a separate coach exercise.
 - Keep local history usable without a connection. Use a nickname and let families decide what they share.
 
 ## Interface references
@@ -87,6 +104,7 @@ Use a practice set with at least 20 known mistakes. Give a new parent one free h
 | Keep up | One tap for each basic observation and eyes back on play before the next rally |
 | Recover | Correct a mistaken tap and resume without losing the set |
 | Understand | Parent can say the top pattern and a single cue during the break |
+| Value | Ask the coach which detail changed the advice and the parent which taps took their eyes off play. Drop prompts that added work without changing a decision. |
 | Trust | Coach can trace the cue to the observations, see missing tags and recognise uncertainty |
 | Continue | Change set, then recover the previous set and review a second match |
 
