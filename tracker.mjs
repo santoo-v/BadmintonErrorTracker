@@ -1,8 +1,11 @@
 // The order also breaks ties in the ranking. The English names are the file format.
-export const errors = [
-  'Net', 'Out–Back', 'Out–Side', 'Out–Wide',
-  'Missed Drop', 'Missed Smash', 'Serve Fault', 'Other'
-]
+export const missedServe = 'Missed serve return'
+const missedReturns = [missedServe, "Couldn't reach", 'Swung and missed']
+export const errors = ['Net', 'Out', 'Serve Fault', ...missedReturns]
+export const isReturn = type => missedReturns.includes(type)
+// Legacy categories remain editable and exportable without guessing who hit the shot.
+const legacyTypes = ['Net', 'Out–Back', 'Out–Side', 'Out–Wide', 'Missed Drop', 'Missed Smash', 'Serve Fault', 'Other']
+const rankedTypes = [...errors, 'Missed Drop', 'Missed Smash', 'Other']
 
 export const shots = ['Clear', 'Drop', 'Smash']
 
@@ -16,7 +19,7 @@ export const zones = [
 
 export function outcomeFor(type) {
   if (type === 'Net') return 'Net'
-  return type.startsWith('Out–') ? 'Out' : null
+  return type === 'Out' || type.startsWith('Out–') ? 'Out' : null
 }
 
 // Old records contain a full court, with no indication of which end the
@@ -88,35 +91,48 @@ export function selectEntries(entries, {player, date, match, set, from, to, oppo
 }
 
 export function analyse(entries) {
-  const counts = Object.fromEntries(errors.map(type => [type, 0]))
+  const counts = Object.fromEntries(rankedTypes.map(type => [type, 0]))
   const heat = Object.fromEntries(zones.map(zone => [zone, 0]))
-  const shotsByType = Object.fromEntries(errors.map(type => [type, {Clear:0, Drop:0, Smash:0}]))
-  let tagged = 0, mapped = 0
+  const landings = {...heat}
+  const shotsByType = Object.fromEntries(rankedTypes.map(type => [type, {Clear:0, Drop:0, Smash:0}]))
+  let tagged = 0, mapped = 0, returns = 0, located = 0
   for (const e of entries) {
-    counts[e.errorType]++
+    const type = e.errorType.startsWith('Out–') ? 'Out' : e.errorType
+    counts[type]++
+    if (isReturn(type)) {
+      returns++
+      if (e.landingZone) {
+        landings[e.landingZone]++
+        located++
+      }
+      if (e.incomingShot) shotsByType[type][e.incomingShot]++
+      continue
+    }
     if (e.zone) {
       heat[e.zone]++
       tagged++
       if (e.cell) mapped++
     }
-    if (e.shot) shotsByType[e.errorType][e.shot]++
+    if (e.shot) shotsByType[type][e.shot]++
   }
-  const ranking = errors.filter(type => counts[type])
+  const ranking = rankedTypes.filter(type => counts[type])
     .map(type => ({type, count: counts[type], percent: Math.round(100 * counts[type] / entries.length)}))
     .sort((a, b) => b.count - a.count)
-  return { counts, ranking, heat, tagged, mapped, shotsByType }
+  return { counts, ranking, heat, tagged, mapped, shotsByType, returns, landings, located }
 }
 
-// Only specialise the cue when an observed shot accounts for a majority of
-// all Net errors, including those without a shot tag.
+// A more specific cue needs a repeated shot and a majority of the leading
+// category, including its untagged entries. Never pool incoming and own shots.
 export function coachingPattern({ranking, shotsByType}) {
   const top = ranking[0]
-  if (top?.type === 'Net') {
-    const {Drop:drops, Smash:smashes} = shotsByType.Net
-    if (drops >= 2 && drops > top.count / 2) return 'Net on drops'
-    if (smashes >= 2 && smashes > top.count / 2) return 'Net on smashes'
-  }
-  return top?.type
+  if (!top) return
+  const majority = shot => shotsByType[top.type][shot] >= 2 && shotsByType[top.type][shot] > top.count / 2
+  if (top.type === 'Net' && majority('Drop')) return 'Net on drops'
+  if (top.type === 'Net' && majority('Smash')) return 'Net on smashes'
+  if (top.type === 'Out' && majority('Clear')) return 'Out on clears'
+  if (top.type === "Couldn't reach" && majority('Drop')) return 'Late to drops'
+  if (isReturn(top.type) && majority('Smash')) return 'Missed smash returns'
+  return top.type
 }
 
 // Match numbers restart each day. Keep sets and players separate even in an all-player view.
@@ -175,7 +191,7 @@ export function readData(input) {
   })
   const ids = new Set()
   const entries = data.entries.map(e => {
-    if (!validSession(e, players) || !errors.includes(e.errorType)
+    if (!validSession(e, players) || !(legacyTypes.includes(e.errorType) || (data.version === 3 && errors.includes(e.errorType)))
       || typeof e.id !== 'string' || !/^[\w-]{1,100}$/.test(e.id) || ids.has(e.id)
       || typeof e.timestamp !== 'string' || !Number.isFinite(Date.parse(e.timestamp))
       || new Date(e.timestamp).toISOString() !== e.timestamp
@@ -191,7 +207,15 @@ export function readData(input) {
       outcome = implied
     } else if ((zone !== null && !zones.includes(zone)) || (cell && zone !== mapped)
       || ![null, 'Net', 'Out'].includes(outcome) || (implied && outcome !== implied)) invalid()
-    return {id, player, date, match, set, timestamp, errorType, shot, outcome, cell, zone}
+    const entry = {id, player, date, match, set, timestamp, errorType, shot, outcome, cell, zone}
+    if (isReturn(errorType)) {
+      const {incomingShot, landingZone} = e
+      if (shot || outcome || cell || zone || (incomingShot !== null && (errorType === missedServe || !shots.includes(incomingShot)))
+        || (landingZone !== null && !zones.includes(landingZone))) invalid()
+      return {...entry, incomingShot, landingZone}
+    }
+    if (e.incomingShot != null || e.landingZone != null) invalid()
+    return entry
   })
   return {version: 3, players: data.players, session: {player, date, match, set}, opponents, entries}
 }
@@ -222,7 +246,7 @@ export function mergeData(current, backup) {
 }
 
 export function csv(entries) {
-  const fields = ['id','player','date','match','set','timestamp','errorType','shot','cell','zone','outcome','opponent']
+  const fields = ['id','player','date','match','set','timestamp','errorType','shot','cell','zone','outcome','opponent','incomingShot','landingZone']
   const rows = entries.map(e => fields.map(field => {
     let value = String(e[field] ?? '')
     // Keep names that look like spreadsheet formulas as literal text.

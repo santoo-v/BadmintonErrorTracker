@@ -1,5 +1,5 @@
 import {
-  errors, shots, zones, outcomeFor, localDay, emptyData, selectEntries, analyse, coachingPattern,
+  errors, shots, zones, missedServe, isReturn, outcomeFor, localDay, emptyData, selectEntries, analyse, coachingPattern,
   byMatch, validName, readData, mergeData, csv, opponentFor, setOpponent, namedEntries
 } from './tracker.mjs'
 import { icon } from './icons.mjs'
@@ -36,8 +36,17 @@ if (data.session.date !== localDay()) {
 }
 
 const t = (en, da) => language === 'da' ? da : en
-const errorLabel = type => t(type, ['Net', 'Ud–Bag', 'Ud–Side', 'Ud–Bred', 'Misset drop',
-  'Misset smash', 'Servefejl', 'Andet'][errors.indexOf(type)])
+const errorLabel = type => t(type, ({
+  Net:'Net', Out:'Ud', 'Serve Fault':'Servefejl', [missedServe]:'Misset servretur',
+  "Couldn't reach":'Nåede den ikke', 'Swung and missed':'Slog forbi',
+  'Out–Back':'Ud–Bag', 'Out–Side':'Ud–Side', 'Out–Wide':'Ud–Bred',
+  'Missed Drop':'Misset drop', 'Missed Smash':'Misset smash', Other:'Andet'
+})[type])
+const shotLabel = incoming => incoming ? t('Their shot','Deres slag') : t('Shot type','Slagtype')
+const zoneLabel = incoming => incoming ? t('Landed in','Landet i') : t('Played from','Slået fra')
+const shotOf = e => isReturn(e?.errorType) ? e.incomingShot : e?.shot
+const zoneOf = e => isReturn(e?.errorType) ? e.landingZone : e?.zone
+const isServe = type => type === missedServe || type === 'Serve Fault'
 const errorCount = count => count + ' ' + t(count === 1 ? 'error' : 'errors', 'fejl')
 const sessionText = s => t(`Match ${s.match} · Set ${s.set}`, `Kamp ${s.match} · Sæt ${s.set}`)
 const versus = name => name ? t('vs ', 'mod ') + name : ''
@@ -133,8 +142,9 @@ function record(errorType) {
     id, ...data.session, timestamp: new Date().toISOString(),
     errorType, shot: null, outcome: outcomeFor(errorType), cell: null, zone: null
   }
+  if (isReturn(errorType)) Object.assign(entry, {incomingShot:null, landingZone:null})
   save({...data, entries: [...data.entries, entry]})
-  const key = $('keypad').children[errors.indexOf(errorType)]
+  const key = $('keypad').querySelectorAll('button')[errors.indexOf(errorType)]
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     key.animate([{backgroundColor:'#b9f4d8'}, {backgroundColor:'#fff'}], 380)
   }
@@ -154,7 +164,9 @@ $('undo').onclick = () => {
 
 function tag(zone) {
   const entry = lastEntry()
-  if (entry) updateEntry(entry.id, {cell:null, zone:!entry.cell && zone === entry.zone ? null : zone})
+  if (!entry) return
+  const field = isReturn(entry.errorType) ? 'landingZone' : 'zone'
+  updateEntry(entry.id, {cell:null, [field]:!entry.cell && zone === entry[field] ? null : zone})
 }
 $('untag').onclick = () => tag(null)
 for (const shot of shots) {
@@ -162,7 +174,9 @@ for (const shot of shots) {
   button.dataset.shot = shot
   button.onclick = () => {
     const e = lastEntry()
-    if (e) updateEntry(e.id, {shot:e.shot === shot ? null : shot})
+    if (!e || isServe(e.errorType)) return
+    const field = isReturn(e.errorType) ? 'incomingShot' : 'shot'
+    updateEntry(e.id, {[field]:e[field] === shot ? null : shot})
   }
   $('shots').append(button)
 }
@@ -291,21 +305,17 @@ function buildCourt(id) {
   grid.replaceChildren(...buttons)
 }
 
-const symbols = ['net','back','side','wide','drop','smash','serve','other']
+const symbols = ['net','side','serve','receive','reach','swing']
 function buildKeys() {
-  const outHints = {
-    'Out–Back': t('Past baseline', 'For langt'),
-    'Out–Side': t('Sideline', 'Sidelinje'),
-    'Out–Wide': t('Cross-court', 'Krydsslag')
-  }
-  $('keypad').replaceChildren(...errors.map((type,i) => {
+  $('ownKeys').replaceChildren()
+  $('returnKeys').replaceChildren()
+  errors.forEach((type,i) => {
     const button = element('button')
     button.className = symbols[i]
     button.innerHTML = `<i>${icon(symbols[i], 28)}</i><span>${errorLabel(type)}</span><strong></strong>`
-    if (outHints[type]) button.querySelector('span').append(element('small', outHints[type]))
     button.onclick = () => record(type)
-    return button
-  }))
+    $(isReturn(type) ? 'returnKeys' : 'ownKeys').append(button)
+  })
 }
 
 function renderRecord() {
@@ -317,24 +327,34 @@ function renderRecord() {
   $('leaders').textContent = ranking.slice(0,3).map(r => errorLabel(r.type) + '\u00a0' + r.count).join(' · ')
     || t('Tap an error below to start', 'Tryk på en fejl for at starte')
   $('undo').disabled = !last
-  for (const [i,type] of errors.entries()) {
-    $('keypad').children[i].lastElementChild.textContent = counts[type]
-  }
+  $('keypad').querySelectorAll('button').forEach((button,i) => {
+    button.lastElementChild.textContent = counts[errors[i]]
+  })
+  const incoming = isReturn(last?.errorType)
+  const serve = isServe(last?.errorType)
+  $('shotLabel').textContent = shotLabel(incoming)
+  $('shotTitle').querySelector('.badge').hidden = serve
+  $('serveInfo').hidden = !serve
+  $('shots').hidden = serve
+  $('zoneLabel').textContent = zoneLabel(incoming)
+  $('zoneHelp').textContent = incoming
+    ? t('Where did the shuttle land?', 'Hvor landede bolden?')
+    : t('Where was the player on the last error?', 'Hvor stod spilleren ved den seneste fejl?')
   $('last').textContent = last
     ? t('Last', 'Sidst') + ' · ' + errorLabel(last.errorType) + ' · ' + timeText(last)
     : t('Tap once to record', 'Tryk én gang for at registrere')
   for (const button of $('shots').children) {
-    button.disabled = !last
-    button.setAttribute('aria-pressed', last?.shot === button.dataset.shot)
+    button.disabled = !last || serve
+    button.setAttribute('aria-pressed', shotOf(last) === button.dataset.shot)
   }
-  $('zone').textContent = last?.zone ? zoneText(last.zone) + (last.cell ? t(' (estimated)', ' (anslået)') : '')
+  $('zone').textContent = zoneOf(last) ? zoneText(zoneOf(last)) + (last.cell ? t(' (estimated)', ' (anslået)') : '')
     : t('No zone selected', 'Ingen zone valgt')
-  $('untag').hidden = !last?.zone
+  $('untag').hidden = !zoneOf(last)
   for (const el of $('court').querySelectorAll('button')) {
     const {zone} = el.dataset
     el.disabled = !last
     el.firstChild.textContent = zoneText(zone)
-    el.setAttribute('aria-pressed', last?.zone === zone)
+    el.setAttribute('aria-pressed', zoneOf(last) === zone)
   }
 }
 
@@ -353,17 +373,33 @@ function advice(type) {
       t('Aim a racket head above the tape.', 'Sigt et ketsjerhoved over netkanten.'),
       t('Play 10 soft shots over the net. Count how many clear the tape.', 'Spil 10 bløde slag over nettet. Tæl hvor mange der går over.')
     ],
-    'Out–Back': [
-      t('Aim a step inside the back line.', 'Sigt et skridt inden for baglinjen.'),
-      t('Hit 10 clears to a target one step short of the back line.', 'Slå 10 clears mod et mål et skridt foran baglinjen.')
+    'Out': [
+      t('Aim a step inside the lines.', 'Sigt et skridt inden for stregerne.'),
+      t('Play 10 shots to targets inside the lines.', 'Slå 10 bolde mod mål inden for stregerne.')
     ],
-    'Out–Side': [
-      t('Leave a racket length inside the sideline.', 'Hold en ketsjerlængde til sidelinjen.'),
-      t('Play five straight shots down each side, aiming inside the line.', 'Spil fem lige slag langs hver side inden for linjen.')
+    'Out on clears': [
+      t('Aim your clears a step inside the back line.', 'Sigt dine clear et skridt inden for baglinjen.'),
+      t('Hit 10 clears to a strip just inside the back line.', 'Slå 10 clear lige inden for baglinjen.')
     ],
-    'Out–Wide': [
-      t('Aim closer to the middle on cross-court shots.', 'Sigt tættere på midten ved krydsslag.'),
-      t('Play 10 diagonal shots into a box well inside the sideline.', 'Spil 10 krydsslag mod et felt et stykke inde på banen.')
+    [missedServe]: [
+      t('Racket up before the serve.', 'Ketsjeren op før serven.'),
+      t('Return 10 serves, alternating short and long.', 'Returnér 10 skiftevis korte og lange server.')
+    ],
+    "Couldn't reach": [
+      t('Recover towards the middle after your shot.', 'Søg mod midten efter dit slag.'),
+      t('Alternate feeds to two corners. Recover between feeds.', 'Spil skiftevis til to hjørner. Søg tilbage mellem slagene.')
+    ],
+    'Swung and missed': [
+      t('Watch the shuttle all the way to your racket.', 'Følg bolden helt ind til ketsjeren.'),
+      t('Meet 10 gentle feeds with a short swing.', 'Ram 10 rolige oplæg med et kort sving.')
+    ],
+    'Late to drops': [
+      t('Be ready to step forward as they hit.', 'Vær klar til at gå frem, når de slår.'),
+      t('Alternate drops to the two front corners. Recover after each one.', 'Spil drop skiftevis til de to forreste hjørner. Søg tilbage hver gang.')
+    ],
+    'Missed smash returns': [
+      t('Racket in front before they smash.', 'Ketsjeren frem, før de smasher.'),
+      t('Block 10 half-speed smashes, alternating sides.', 'Blokér 10 smash i halv fart, skiftevis til hver side.')
     ],
     'Missed Drop': [
       t('Reach high and soften your grip on the drop.', 'Ræk højt og slap af i grebet på droppet.'),
@@ -474,7 +510,11 @@ function shotBreakdown(counts, total) {
 }
 
 function renderInsights(entries) {
-  const {ranking, shotsByType, heat, tagged, mapped} = analyse(entries)
+  const stats = analyse(entries)
+  const {ranking, shotsByType, returns} = stats
+  const played = entries.length - returns
+  $('split').textContent = returns
+    ? t(`${played} on our shots · ${returns} on missed returns`, `${played} på egne slag · ${returns} på missede returer`) : ''
   const top = ranking[0]
   const coach = $('coaching')
   coach.replaceChildren()
@@ -499,7 +539,7 @@ function renderInsights(entries) {
       bar.firstChild.style.width = (100 * r.count / entries.length) + '%'
       row.append(element('strong', errorLabel(r.type)), element('b', r.count), element('span', r.percent + '%'), bar)
       const breakdown = shotBreakdown(shotsByType[r.type], r.count)
-      if (breakdown) row.append(element('small', breakdown))
+      if (breakdown) row.append(element('small', (isReturn(r.type) ? t('Incoming · ', 'Modtaget · ') : '') + breakdown))
       $('ranking').append(row)
     }
   } else {
@@ -508,10 +548,26 @@ function renderInsights(entries) {
     $('ranking').append(element('p', t('The most frequent error will appear first.', 'Den hyppigste fejl vises først.')))
   }
 
-  $('coverage').textContent = t(`${tagged} of ${entries.length} errors tagged`, `${tagged} af ${entries.length} fejl med placering`)
-  $('mapped').hidden = !mapped
-  $('mapped').textContent = t(`${mapped} estimated from the old court. Check these in History.`,
-    `${mapped} anslået fra den gamle bane. Se dem i Historik.`)
+  $('heatMode').hidden = !returns || !played
+  $('origins').onclick = () => renderHeat(stats, played, false)
+  $('landings').onclick = () => renderHeat(stats, returns, true)
+  renderHeat(stats, isReturn(top?.type) ? returns : played, isReturn(top?.type))
+  renderTrends(entries, ranking.slice(0,3))
+}
+
+function renderHeat(stats, total, incoming) {
+  const heat = incoming ? stats.landings : stats.heat
+  const tagged = incoming ? stats.located : stats.tagged
+  $('origins').setAttribute('aria-pressed', !incoming)
+  $('landings').setAttribute('aria-pressed', incoming)
+  $('heatTitle').textContent = incoming ? t('Where did missed returns land?', 'Hvor landede de missede returer?')
+    : t('Where were shots played from?', 'Hvor blev slagene slået fra?')
+  $('coverage').textContent = incoming
+    ? t(`${tagged} of ${total} missed returns tagged`, `${tagged} af ${total} missede returer med placering`)
+    : t(`${tagged} of ${total} errors tagged`, `${tagged} af ${total} fejl med placering`)
+  $('mapped').hidden = incoming || !stats.mapped
+  $('mapped').textContent = t(`${stats.mapped} estimated from the old court. Check these in History.`,
+    `${stats.mapped} anslået fra den gamle bane. Se dem i Historik.`)
   const max = Math.max(...Object.values(heat))
   for (const el of $('heat').querySelectorAll('span')) {
     const {zone} = el.dataset
@@ -523,7 +579,6 @@ function renderInsights(entries) {
     el.setAttribute('aria-label', el.title)
   }
   $('legend').innerHTML = t('Fewer','Færre') + '<i></i><i></i><i></i><i></i>' + t('More','Flere')
-  renderTrends(entries, ranking.slice(0,3))
 }
 
 function renderTrends(entries, leaders) {
@@ -584,9 +639,11 @@ function renderLog(entries) {
   for (const e of entries.slice(-logLimit).reverse()) {
     const row = element('div', undefined, 'entry')
     const details = element('div')
-    const title = [errorLabel(e.errorType), e.shot, e.player, versus(e.opponent)].filter(Boolean).join(' · ')
+    const shot = e.incomingShot ? t('Incoming ', 'Modtaget ') + e.incomingShot : e.shot
+    const title = [errorLabel(e.errorType), shot, e.player, versus(e.opponent)].filter(Boolean).join(' · ')
     const time = dayText(e.date) + ' · ' + timeText(e) + ' · ' + sessionText(e)
     details.append(element('strong', title), element('div', time))
+    if (e.landingZone) details.append(element('div', zoneLabel(true) + ' · ' + zoneText(e.landingZone)))
     if (e.zone) details.append(element('div', t('From ', 'Fra ') + zoneText(e.zone)
       + (e.cell ? t(' · Estimated from ', ' · Anslået fra ') + e.cell : '')))
     row.append(details, actionButton('edit', t('Edit ', 'Ret ') + title, () => edit(e)),
@@ -615,21 +672,48 @@ function edit(entry) {
   }
   for (const id of ['editPlayer','editDate','editMatch']) $(id).oninput = showOpponent
   showOpponent()
-  options('editType', errors.map(type => [type, errorLabel(type)]), entry.errorType)
+  const types = errors.includes(entry.errorType) ? errors : [...errors, entry.errorType]
+  options('editType', types.map(type => [type, errorLabel(type)]), entry.errorType)
   const none = ['', t('None','Ingen')]
-  options('editShot', [none, ...shots.map(shot => [shot,shot])], entry.shot || '')
-  options('editZone', [none, ...zones.map(z => [z, zoneText(z)])], entry.zone || '')
+  options('editShot', [none, ...shots.map(shot => [shot,shot])], shotOf(entry) || '')
+  options('editZone', [none, ...zones.map(z => [z, zoneText(z)])], zoneOf(entry) || '')
+  let incoming = isReturn(entry.errorType)
+  const editLabels = () => {
+    const type = $('editType').value
+    if (incoming !== isReturn(type)) {
+      $('editShot').value = ''
+      $('editZone').value = ''
+    }
+    incoming = isReturn(type)
+    // Older versions allowed tagging a serve fault. Keep existing tags editable.
+    const fixedShot = isServe(type) && !(entry.errorType === type && entry.shot)
+    if (fixedShot) $('editShot').value = ''
+    $('editShot').parentElement.hidden = fixedShot
+    $('editShotLabel').textContent = shotLabel(incoming)
+    $('editZoneLabel').textContent = zoneLabel(incoming)
+  }
+  $('editType').onchange = editLabels
+  editLabels()
   $('editor').showModal()
   $('editForm').onsubmit = event => {
     event.preventDefault()
     const errorType = $('editType').value
     const zone = $('editZone').value || null
-    updateEntry(entry.id, {
-      ...destination(), set:Number($('editSet').value), errorType,
-      shot:$('editShot').value || null,
+    const shot = $('editShot').value || null
+    const updated = {
+      ...entry, ...destination(), set:Number($('editSet').value), errorType,
       outcome:errorType === entry.errorType ? entry.outcome : outcomeFor(errorType),
-      cell:zone === entry.zone ? entry.cell : null, zone
-    })
+      cell:!incoming && zone === entry.zone ? entry.cell : null,
+      shot:incoming ? null : shot, zone:incoming ? null : zone
+    }
+    if (incoming) Object.assign(updated, {incomingShot:shot, landingZone:zone})
+    else {
+      delete updated.incomingShot
+      delete updated.landingZone
+    }
+    // Entry came from the review view. Opponents belong to matches, never to errors.
+    delete updated.opponent
+    save({...data, entries:data.entries.map(e => e.id === entry.id ? updated : e)})
     $('editor').close()
     if (!storageBlocked && !writeFailed) notice(t('Changes saved', 'Ændringer gemt'))
   }

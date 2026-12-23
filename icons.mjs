@@ -22,6 +22,9 @@ const paths = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   filter: '<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
   // Each keypad symbol is distinguishable by shape as well as colour.
+  receive: '<path d="M3 19h18M4 5q10-2 12 9m-4-3 4 3 3-4"/><circle cx="4" cy="5" r="2"/>',
+  reach: '<circle cx="10" cy="5" r="2"/><path d="m3 13 4-4 5 2 4-4m-5 4-3 5-6 3m6-3 5 1 3 4"/><circle cx="21" cy="4" r="1.5"/>',
+  swing: '<ellipse cx="9" cy="9" rx="5" ry="7" transform="rotate(40 9 9)"/><path d="m5 14-4 6M16 5q6 4 4 12" stroke-dasharray="3 3"/><circle cx="16" cy="19" r="2"/>',
   net: '<path d="M2 4v16M22 4v16M2 6q10 3 20 0M2 16q10 3 20 0"/><path stroke-width="1.25" d="M2 11q10 3 20 0M7 7.3v10m5-9.7v10m5-10.3v10"/>',
   back: '<path d="M3 7h4m10 0h4M12 21V3m-5 5 5-5 5 5"/>',
   side: '<path d="M17 3v4m0 10v4M3 12h18m-5-5 5 5-5 5"/>',

@@ -53,7 +53,9 @@ async function run(browser) {
     assert.equal(e.shot,null)
     assert.equal(e.zone,null)
     assert.equal(await p.locator('#shots [aria-pressed=true], #court [aria-pressed=true]').count(),0)
-    assert.equal(await p.locator('#shots button:enabled').count(),3)
+    assert.ok(!e.incomingShot && !e.landingZone)
+    assert.equal(await p.locator('#shots button:enabled').count(),
+      ['Serve Fault','Missed serve return'].includes(e.errorType) ? 0 : 3)
   }
   const zone = name => tap('#court [data-zone="' + name + '"]')
   const go = name => tap('[data-page="' + name + '"]')
@@ -125,38 +127,52 @@ async function run(browser) {
       await top()
     }
   }
-  for (const [type,count] of Object.entries({back:4,side:3,drop:3,smash:1,serve:2,other:1,wide:1})) {
+  assert.equal(await p.locator('#keypad button').count(),6)
+  assert.deepEqual(await p.locator('#keypad button span').allTextContents(),
+    ['Net','Out','Serve Fault','Missed serve return',"Couldn't reach",'Swung and missed'])
+  for (const [type,count] of Object.entries({side:6,serve:2,receive:2,reach:3,swing:2})) {
     for (let i=0; i<count; i++) {
       await record(type)
       await assertFresh()
-      if (type === 'back' && i < 3) await stroke('Clear')
-      if (type === 'side' && i === 1) await stroke('Drop')
+      if (type === 'side' && i < 3) await stroke('Clear')
+      if (type === 'side' && i === 1) await zone('Mid-back right')
+      if (type === 'receive') {
+        assert.ok(await p.isVisible('#serveInfo'))
+        assert.ok(!await p.isVisible('#shots'))
+      }
+      if (type === 'reach' && i === 1) {
+        await stroke('Drop')
+        await zone('Front left')
+      }
     }
-    if (['back','side','wide'].includes(type)) {
-      const entry = (await state()).entries.at(-1)
-      assert.equal(entry.outcome,'Out')
-      assert.equal(entry.zone,null)
-      assert.equal(await p.locator('#shots button').count(),3)
+    if (type === 'side') {
+      assert.equal((await state()).entries.at(-1).outcome,'Out')
+      assert.equal(await content('#zoneLabel'),'Played from')
     }
-    if (type === 'drop') {
+    if (type === 'reach') {
       await stroke('Drop')
       await stroke('Drop')
       await assertFresh()
     }
-    if (type === 'wide') {
+    if (type === 'swing') {
+      assert.equal(await content('#shotLabel'),'Their shot')
+      assert.equal(await content('#zoneLabel'),'Landed in')
       await zone('Mid-back right')
       await zone('Mid-back right')
       await assertFresh()
       await zone('Mid-back right')
       await stroke('Clear')
       await stroke('Smash')
-      assert.equal((await state()).entries.at(-1).shot, 'Smash')
-      assert.equal((await state()).entries.at(-1).zone, 'Mid-back right')
+      const last = (await state()).entries.at(-1)
+      assert.equal(last.incomingShot, 'Smash')
+      assert.equal(last.landingZone, 'Mid-back right')
+      assert.equal(last.shot,null)
+      assert.equal(last.zone,null)
       await top()
     }
   }
   assert.equal(await content('#total'), '24')
-  await record('other')
+  await record('net')
   await assertFresh()
   await shot('fresh')
   await tap('#undo')
@@ -168,12 +184,16 @@ async function run(browser) {
   await tap('#undo')
   const entries = (await state()).entries
   assert.deepEqual(entries.filter(e=>e.zone).map(e=>e.zone), ['Back left','Back left','Mid-front left','Front right','Mid-back right'])
-  assert.deepEqual(await p.locator('#keypad strong').allTextContents(), ['9','4','3','1','3','1','2','1'])
+  assert.deepEqual(await p.locator('#keypad strong').allTextContents(), ['9','6','2','2','3','2'])
   console.log('24 errors, fresh optional tags, either order, toggle, undo and restore passed')
   await tap('#setPlus')
   assert.equal(await content('#total'), '0')
   assert.equal(await content('#opponent'),'vs Ida')
-  await record('drop')
+  await record('reach')
+  await go('insights')
+  assert.match(await content('#coaching'),/Recover towards the middle/)
+  assert.equal(await content('#coverage'),'0 of 1 missed returns tagged')
+  await go('record')
   confirm(false)
   await opponent('Ida L')
   await tap('#matchDialog .close')
@@ -195,7 +215,7 @@ async function run(browser) {
   await p.fill('#name','Lucas')
   await tap('#profile .primary')
   assert.equal(await content('#opponent'),'Opponent')
-  await record('smash')
+  await record('net')
   await p.reload()
   assert.equal(await content('#playerName'), 'Lucas')
   assert.equal(await content('#total'), '1')
@@ -221,12 +241,19 @@ async function run(browser) {
   assert.equal(await content('#ranking .rank:first-child b'), '9')
   assert.equal(await content('#ranking .rank:first-child span'), '38%')
   assert.equal(await content('#ranking .rank:first-child small'), '5 drops · 1 smash · 3 unknown')
-  assert.equal(await content('#ranking .rank:nth-child(2) small'), '3 clears · 1 unknown')
+  assert.equal(await content('#ranking .rank:nth-child(2) small'), '3 clears · 3 unknown')
   assert.match(await content('#coaching'), /Give your drops more room over the net/)
-  assert.equal(await content('#coverage'), '5 of 24 errors tagged')
+  assert.equal(await content('#coverage'), '5 of 17 errors tagged')
   assert.equal(await content('#heat [data-zone="Back left"] strong'), '2')
   assert.equal(await p.locator('#heat span').count(), 8)
   assert.equal((await p.locator('#heat strong').allTextContents()).reduce((sum,n)=>sum+Number(n),0), 5)
+  assert.equal(await content('#split'),'17 on our shots · 7 on missed returns')
+  await tap('#landings')
+  assert.equal(await content('#coverage'),'2 of 7 missed returns tagged')
+  assert.equal(await content('#heat [data-zone="Back left"] strong'),'0')
+  assert.equal(await content('#heat [data-zone="Front left"] strong'),'1')
+  await tap('#origins')
+  assert.equal(await content('#heat [data-zone="Back left"] strong'),'2')
   await tap('#whole')
   assert.match(await content('#scope'), /25 errors/)
   assert.equal(await p.locator('.sets > div').count(),2)
@@ -244,7 +271,7 @@ async function run(browser) {
   await p.selectOption('#filterOpponent','Ida L')
   assert.match(await content('#scope'), /vs Ida L · 25 errors$/)
   assert.equal(await p.locator('.sets > div').count(),2)
-  assert.equal(await content('#coverage'),'5 of 25 errors tagged')
+  assert.equal(await content('#coverage'),'5 of 17 errors tagged')
   await tap('#all')
   await tap('#filters')
   await p.selectOption('#filterPlayer', 'Lucas')
@@ -270,7 +297,7 @@ async function run(browser) {
   await p.selectOption('#filterOpponent','Ida L')
   const selected = await saveFile('#exportView')
   assert.equal(selected.trim().split('\n').length,26)
-  assert.ok(selected.trim().split('\r\n').slice(1).every(row => row.endsWith(',"Ida L"')))
+  assert.ok(selected.trim().split('\r\n').slice(1).every(row => row.includes(',"Ida L",')))
   await tap('#all')
   await tap('#filters')
   await tap('.entry:first-child button:first-of-type')
@@ -278,7 +305,15 @@ async function run(browser) {
   await p.fill('#editMatch','1')
   assert.match(await content('#editOpponent'), /Ida L/)
   await p.fill('#editMatch','2')
-  await p.selectOption('#editType','Out–Side')
+  await p.selectOption('#editType','Swung and missed')
+  await p.selectOption('#editShot','Smash')
+  await p.selectOption('#editZone','Back right')
+  await tap('#editor .primary')
+  assert.equal((await state()).entries.at(-2).incomingShot,'Smash')
+  await tap('.entry:first-child button:first-of-type')
+  await p.selectOption('#editType','Out')
+  assert.equal(await p.inputValue('#editShot'),'')
+  assert.equal(await p.inputValue('#editZone'),'')
   await p.selectOption('#editShot','Clear')
   await p.selectOption('#editZone','Front right')
   await tap('#editor .primary')
@@ -295,8 +330,9 @@ async function run(browser) {
   const backup = await saveFile('#json')
   const csv = await saveFile('#csv')
   assert.equal(csv.trim().split('\n').length,27)
-  assert.match(csv, /"Out–Back","Clear"/)
-  assert.match(csv, /"Out–Back","","","","Out"/)
+  assert.match(csv, /"Out","Clear"/)
+  assert.match(csv, /"Out","","","","Out"/)
+  assert.match(csv, /"Ida L","Smash","Mid-back right"/)
   assert.deepEqual(JSON.parse(backup), await state())
   confirm()
   await tap('#clear')
@@ -386,6 +422,11 @@ async function run(browser) {
   const legacyV2 = JSON.parse(backup)
   legacyV2.version = 2
   delete legacyV2.opponents
+  legacyV2.entries = legacyV2.entries.map(({incomingShot,landingZone,...e}) => {
+    if (e.errorType === 'Out') e.errorType = 'Out–Side'
+    if (incomingShot !== undefined) e.errorType = 'Missed Smash'
+    return e
+  })
   await p.evaluate(backup => {
     localStorage.setItem('shuttlelog.v1',JSON.stringify(backup))
     localStorage.setItem('shuttlelog.language','en')

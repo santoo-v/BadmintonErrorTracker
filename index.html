@@ -64,25 +64,30 @@
             </div>
             <button id="undo"><i data-icon="undo"></i><span data-da="Fortryd">Undo</span></button>
           </div>
-          <div class="section-title error-heading">
-            <h2 id="errorTitle" data-da="Fejl">Error</h2>
-            <div class="latest"><i data-icon="clock"></i><span id="last" aria-live="polite"></span></div>
+          <div id="keypad">
+            <div class="section-title">
+              <h2 id="errorTitle" data-da="Eget slag">Our shot</h2>
+              <div class="latest"><i data-icon="clock"></i><span id="last" aria-live="polite"></span></div>
+            </div>
+            <div class="keys" id="ownKeys" role="group" aria-labelledby="errorTitle"></div>
+            <h2 id="returnTitle" data-da="Misset retur">Missed return</h2>
+            <div class="keys" id="returnKeys" role="group" aria-labelledby="returnTitle"></div>
           </div>
-          <div id="keypad" role="group" aria-labelledby="errorTitle"></div>
         </div>
         <section class="panel court-panel">
           <section class="shot-row">
             <div class="section-title" id="shotTitle">
-              <h2 data-da="Slagtype">Shot type</h2>
+              <h2 id="shotLabel"></h2>
               <span class="badge" data-da="Valgfrit">Optional</span>
             </div>
             <div id="shots" role="group" aria-labelledby="shotTitle"></div>
+            <strong id="serveInfo" hidden data-da="Serv">Serve</strong>
           </section>
           <div class="section-title" id="originTitle">
-            <h2 data-da="Slået fra">Played from</h2>
+            <h2 id="zoneLabel"></h2>
             <span class="badge" data-da="Valgfrit">Optional</span>
           </div>
-          <p data-da="Hvor stod spilleren ved den seneste fejl?">Where was the player on the last error?</p>
+          <p id="zoneHelp"></p>
           <div id="court" class="court" role="group" aria-labelledby="originTitle"></div>
           <div class="zone-line"><i data-icon="location"></i><span id="zone" aria-live="polite"></span>
             <button id="untag" hidden data-da="Fjern">Remove</button>
@@ -119,11 +124,16 @@
             <div id="coaching" class="coaching"></div>
             <div class="panel card">
               <h3 data-da="Hyppigste fejl">Top errors</h3>
+              <p id="split"></p>
               <div id="ranking"></div>
             </div>
           </div>
           <div class="panel court-panel">
-            <h3 data-da="Hvor blev slagene slået fra?">Where were shots played from?</h3>
+            <h3 id="heatTitle"></h3>
+            <div id="heatMode" class="presets" hidden>
+              <button id="origins" data-da="Slået fra">Played from</button>
+              <button id="landings" data-da="Landet i">Landed in</button>
+            </div>
             <p id="coverage"></p>
             <p id="mapped" hidden></p>
             <div id="heat" class="court"></div>
@@ -188,8 +198,8 @@
       </div>
       <p id="editOpponent" hidden></p>
       <label><span data-da="Fejl">Error</span><select id="editType"></select></label>
-      <label><span data-da="Slagtype">Shot type</span><select id="editShot"></select></label>
-      <label><span data-da="Slået fra">Played from</span><select id="editZone"></select></label>
+      <label><span id="editShotLabel"></span><select id="editShot"></select></label>
+      <label><span id="editZoneLabel"></span><select id="editZone"></select></label>
       <button class="btn primary" data-da="Gem ændringer">Save changes</button>
     </form>
   </dialog>

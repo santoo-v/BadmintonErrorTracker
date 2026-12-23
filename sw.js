@@ -1,7 +1,7 @@
 // Bump the version whenever the shell changes. A waiting worker swaps the
 // complete cache after old tabs close, without interrupting an active set.
 const prefix = 'shuttlelog-' + self.registration.scope + '-'
-const version = prefix + '4'
+const version = prefix + '5'
 const files = [
   './', './index.html', './style.css', './app.js', './tracker.mjs', './icons.mjs',
   './icon.svg', './flight.svg', './manifest.webmanifest'

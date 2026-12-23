@@ -8,7 +8,8 @@ import {
 const sample = () => {
   const data = emptyData()
   data.session.date = '2026-03-19'
-  data.entries = errors.map((errorType, i) => ({
+  const legacy = ['Net','Out–Back','Out–Side','Out–Wide','Missed Drop','Missed Smash','Serve Fault','Other']
+  data.entries = legacy.map((errorType, i) => ({
     id: 'entry-' + i, ...data.session, timestamp: new Date(i * 1000).toISOString(),
     errorType, shot: i === 0 ? 'Drop' : null, outcome: outcomeFor(errorType), cell: null, zone: zones[i]
   }))
@@ -95,7 +96,7 @@ test('net shot labels add evidence without adding errors or guessing the missing
   assert.deepEqual(result.ranking[0],{type:'Net', count:7, percent:78})
   assert.equal(coachingPattern(result),'Net on drops')
   assert.equal(coachingPattern(analyse(nets.map(e=>({...e,shot:'Smash'})))),'Net on smashes')
-  assert.deepEqual(analyse(sample().entries).ranking.map(r => r.type),errors)
+  assert.deepEqual(analyse(sample().entries).ranking.map(r => r.type),['Out','Net','Serve Fault','Missed Drop','Missed Smash','Other'])
 })
 
 test('only explicit shots count, separately for each type, without leaking into Net cues', () => {
@@ -114,14 +115,46 @@ test('only explicit shots count, separately for each type, without leaking into 
   assert.deepEqual(copy,data)
   const result = analyse(copy.entries)
   assert.deepEqual(result.shotsByType.Net,{Clear:0,Drop:1,Smash:0})
-  assert.equal(result.shotsByType['Out–Back'].Clear,1)
-  assert.equal(result.shotsByType['Out–Side'].Drop,2)
+  assert.equal(result.shotsByType.Out.Clear,1)
+  assert.equal(result.shotsByType.Out.Drop,2)
   assert.equal(result.shotsByType.Other.Smash,1)
   assert.equal(result.shotsByType['Missed Smash'].Smash,0)
   assert.equal(result.shotsByType['Missed Drop'].Drop,0)
   assert.equal(result.counts.Net,3)
   assert.equal(result.tagged,1)
-  assert.equal(coachingPattern(result),'Net')
+  assert.equal(coachingPattern(result),'Out')
+  assert.equal(coachingPattern(analyse(copy.entries.filter(e => e.errorType !== 'Out–Back'))),'Net')
+})
+
+test('six buttons keep own shots and missed returns separate in rankings, maps and backups', () => {
+  assert.deepEqual(errors,['Net','Out','Serve Fault','Missed serve return',"Couldn't reach",'Swung and missed'])
+  const data = sample()
+  data.entries = errors.map((errorType,i) => ({
+    ...data.entries[i], errorType, outcome:outcomeFor(errorType), shot:i===1?'Clear':null, zone:i<3?'Back left':null,
+    ...(i<3?{}:{incomingShot:i===3?null:'Smash',landingZone:i===5?null:'Front left'})
+  }))
+  const stats = analyse(data.entries)
+  assert.deepEqual(stats.ranking.map(r=>r.type),errors)
+  assert.equal(stats.tagged,3)
+  assert.equal(stats.returns,3)
+  assert.equal(stats.located,2)
+  assert.equal(stats.heat['Front left'],0)
+  assert.equal(stats.landings['Front left'],2)
+  assert.equal(stats.shotsByType["Couldn't reach"].Smash,1)
+  assert.equal(stats.shotsByType.Net.Smash,0)
+  assert.equal(coachingPattern(analyse([data.entries[1],data.entries[1]])),'Out on clears')
+  const returnMiss = data.entries[4]
+  assert.equal(coachingPattern(analyse([returnMiss,returnMiss])),'Missed smash returns')
+  const drop = {...returnMiss,incomingShot:'Drop'}
+  assert.equal(coachingPattern(analyse([returnMiss,drop,drop])),'Late to drops')
+  assert.deepEqual(readData(JSON.stringify(data)),data)
+  const bad = (i,changes) => readData({...data,entries:[{...data.entries[i],...changes}]})
+  for (const change of [{shot:'Drop'},{zone:'Back right'},{outcome:'Net'},{incomingShot:'Bad'},{landingZone:'Net'}]) {
+    assert.throws(() => bad(4,change))
+  }
+  assert.throws(() => bad(3,{incomingShot:'Smash'}))
+  assert.throws(() => bad(1,{incomingShot:'Smash'}))
+  assert.throws(() => bad(1,{landingZone:'Front left'}))
 })
 
 test('history separates same-number matches by day and player, then breaks them down by set', () => {
@@ -213,8 +246,8 @@ test('invalid data is rejected before merge, including inconsistent zones and sh
 test('CSV preserves accented characters, escapes quotes and neutralises formulas', () => {
   const e = sample().entries[0]
   const rows = csv([{...e,player:'Åse, "Lyn"',opponent:'=1+2'},{...e,player:'=2+2'}]).split('\r\n')
-  assert.equal(rows[0].slice(1), 'id,player,date,match,set,timestamp,errorType,shot,cell,zone,outcome,opponent')
-  assert.ok(rows[1].endsWith(`"'=1+2"`))
+  assert.equal(rows[0].slice(1), 'id,player,date,match,set,timestamp,errorType,shot,cell,zone,outcome,opponent,incomingShot,landingZone')
+  assert.ok(rows[1].includes(`"'=1+2"`))
   assert.ok(rows[1].includes('"Åse, ""Lyn"""'))
   assert.ok(rows[2].includes(`"'=2+2"`))
 })
