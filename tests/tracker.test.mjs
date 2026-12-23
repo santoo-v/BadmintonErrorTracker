@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  errors, cells, zoneFor, localDay, emptyData, selectEntries, analyse,
+  errors, zones, outcomeFor, zoneFromCell, localDay, emptyData, selectEntries, analyse,
   coachingPattern, byMatch, validName, readData, mergeData, csv
 } from '../tracker.mjs'
 
@@ -10,7 +10,7 @@ const sample = () => {
   data.session.date = '2026-03-19'
   data.entries = errors.map((errorType, i) => ({
     id: 'entry-' + i, ...data.session, timestamp: new Date(i * 1000).toISOString(),
-    errorType, shot: i === 0 ? 'Drop' : null, cell: cells[i], zone: zoneFor(cells[i], errorType)
+    errorType, shot: i === 0 ? 'Drop' : null, outcome: outcomeFor(errorType), cell: null, zone: zones[i]
   }))
   return data
 }
@@ -25,21 +25,59 @@ test('first run has a named player and uses local calendar dates near midnight',
   for (const bad of ['', ' ', '\n', ' a ', 'x'.repeat(61)]) assert.ok(!validName(bad))
 })
 
-test('all 32 cells have deterministic zones and out shots retain their exact cell', () => {
-  assert.equal(new Set(cells).size,32)
-  assert.equal(zoneFor('R1C1','Other'),'Rear left')
-  assert.equal(zoneFor('R8C4','Missed Drop'),'Rear right')
-  assert.equal(zoneFor('R7C2','Other'),'Mid centre')
-  assert.equal(zoneFor('R6C3','Serve Fault'),'Front centre')
-  assert.equal(zoneFor('R4C1','Net'),'Net')
-  assert.equal(zoneFor('R5C4','Other'),'Net')
-  assert.equal(zoneFor(null,'Out–Wide'),null)
-  for (const type of errors.slice(1,4)) assert.equal(zoneFor('R5C4', type),'Out')
-  const entries = cells.map(cell => ({cell, errorType:'Other'}))
-  const result = analyse([...entries, {cell:null, errorType:'Other'}])
-  assert.equal(result.tagged,32)
+test('eight shot origins are independent of outcomes, with coverage for tagged errors only', () => {
+  const {entries} = sample()
+  const result = analyse([...entries, {zone:null,errorType:'Other',outcome:'Net'}])
+  assert.equal(result.tagged,8)
+  assert.equal(result.mapped,0)
+  assert.equal(Object.keys(result.heat).length,8)
   assert.ok(Object.values(result.heat).every(count => count === 1))
-  assert.equal(result.ranking[0].count,33)
+  assert.equal(result.counts.Net,1)
+  assert.equal(result.counts.Other,2)
+  assert.deepEqual(entries.map(e=>e.outcome),['Net','Out','Out','Out',null,null,null,null])
+})
+
+test('all 32 original cells fold into eight zones, using both halves and preserving screen left/right', () => {
+  const old = {...sample(),version:1,entries:[]}
+  const depths = ['Rear','Mid','Front','Net','Net','Front','Mid','Rear']
+  const sides = ['left','centre','centre','right']
+  const expected = ['Back','Mid-back','Mid-front','Front','Front','Mid-front','Mid-back','Back']
+  for (let row=1; row<=8; row++) {
+    for (let column=1; column<=4; column++) {
+      const cell = `R${row}C${column}`
+      const depth = depths[row-1]
+      const zone = depth === 'Net' ? 'Net' : depth + ' ' + sides[column-1]
+      const entry = {id:cell, ...old.session, timestamp:new Date(0).toISOString(), errorType:'Other', shot:null, cell, zone}
+      old.entries.push(entry)
+      assert.equal(zoneFromCell(cell), expected[row-1] + (column <= 2 ? ' left' : ' right'))
+    }
+  }
+  const upgraded = readData(JSON.stringify(old))
+  assert.equal(upgraded.version,2)
+  const {heat, tagged, mapped} = analyse(upgraded.entries)
+  assert.equal(tagged,32)
+  assert.equal(mapped,32)
+  assert.ok(Object.values(heat).every(n => n === 4))
+  assert.ok(upgraded.entries.every(e => e.id === e.cell && e.outcome === null))
+  assert.deepEqual(readData(JSON.stringify(upgraded)),upgraded)
+  assert.deepEqual(mergeData(upgraded,readData(old)),upgraded)
+  assert.throws(() => readData({...old,entries:[{...old.entries[0],cell:'R9C1'}]}))
+  assert.throws(() => readData({...old,entries:[{...old.entries[0],zone:'Out'}]}))
+})
+
+test('old Out and Net tags retain outcomes, original cells and untagged entries', () => {
+  const data = sample()
+  const old = {...data, version:1, entries:[
+    {...data.entries[0],cell:'R4C2',zone:'Net'},
+    {...data.entries[1],cell:'R2C4',zone:'Out'},
+    {...data.entries[2],cell:null,zone:null}
+  ].map(({outcome,...e}) => e)}
+  const {entries} = readData(old)
+  assert.deepEqual(entries.map(e => e.outcome),['Net','Out','Out'])
+  assert.deepEqual(entries.map(e => e.zone),['Front left','Mid-back right',null])
+  assert.equal(entries[0].shot,'Drop')
+  assert.equal(entries[1].cell,'R2C4')
+  assert.equal(analyse(entries).tagged,2)
 })
 
 test('net shot labels add evidence without adding errors or guessing the missing tags', () => {
@@ -87,13 +125,13 @@ test('versioned backups round-trip and repeated import is idempotent', () => {
 test('invalid data is rejected before merge, including inconsistent zones and shots', () => {
   const data = sample()
   const parse = changes => readData(JSON.stringify({...data, ...changes}))
-  assert.throws(() => parse({version:2}))
+  assert.throws(() => parse({version:3}))
   assert.throws(() => parse({players:['']}))
   assert.throws(() => parse({session:{...data.session, set:0}}))
   assert.throws(() => parse({entries:[...data.entries, data.entries[0]]}))
   for (const bad of [
     {match:0}, {set:1.2}, {player:' '}, {player:'Unknown'}, {timestamp:'invalid'},
-    {date:'2026-02-29'}, {errorType:'Smash'}, {cell:'R1C5'}, {cell:null}, {zone:'Front centre'},
+    {date:'2026-02-29'}, {errorType:'Smash'}, {cell:'R1C5'}, {cell:'R1C1'}, {zone:'Net'}, {zone:'Out'}, {zone:'Front centre'}, {outcome:'Out'}, {outcome:'Other'},
     {shot:'Drive'}, {shot:'Drop',errorType:'Other'}, {id:''}
   ]) {
     assert.throws(() => parse({entries:[...data.entries.slice(1),{...data.entries[0],...bad}]}))
@@ -103,7 +141,7 @@ test('invalid data is rejected before merge, including inconsistent zones and sh
 test('CSV preserves accented characters, escapes quotes and neutralises formulas', () => {
   const e = sample().entries[0]
   const rows = csv([{...e,player:'Åse, "Lyn"'},{...e,player:'=2+2'}]).split('\r\n')
-  assert.equal(rows[0].slice(1), 'id,player,date,match,set,timestamp,errorType,shot,cell,zone')
+  assert.equal(rows[0].slice(1), 'id,player,date,match,set,timestamp,errorType,shot,cell,zone,outcome')
   assert.ok(rows[1].includes('"Åse, ""Lyn"""'))
   assert.ok(rows[2].includes(`"'=2+2"`))
 })

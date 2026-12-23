@@ -4,7 +4,7 @@ A courtside web app for parents and coaches. Tap once when a player makes a mist
 
 | Record | Insights | Court heatmap |
 | --- | --- | --- |
-| ![Eight error buttons with a tally of 24 and Undo](docs/record.png) | ![Five of nine net errors were drops, with a cue and drill](docs/insights.png) | ![Five tagged errors across four blocks](docs/heatmap.png) |
+| ![Eight error buttons with a tally of 24 and Undo](docs/record.png) | ![Five of nine net errors were drops, with a cue and drill](docs/insights.png) | ![Five tagged errors across four shot origins](docs/heatmap.png) |
 
 These phone previews use invented practice data.
 
@@ -13,18 +13,33 @@ These phone previews use invented practice data.
 1. **Open once with a connection** before going to the hall. Wait for the green check and **Offline ready**. On a narrow phone only the icon may fit. Open the same address in the same browser when offline.
 2. **Start immediately** as Player 1 in today's first match and set. Tap the player name to rename it, including earlier entries, or switch players. The person with a plus adds a new player. Use the calendar for a different date.
 3. **Tap one mistake** after a rally. The button count and set total change immediately. Tap **Undo** to remove the last mistake in this set. **Restore** brings it back for a few seconds. There is no need to enter successful shots.
-4. **Add detail only if convenient.** Tap a court block below the buttons to place the last error. After **Net**, you can tag a **Drop** or **Smash**. Each new mistake starts without tags. Skip either detail and keep watching.
+4. **Add detail only if convenient.** Under **Played from**, tap where the player stood when hitting the last shot. The net is at the top. After **Net**, you can also tag **Drop** or **Smash**. Skip any detail you missed.
 5. **Open Insights between sets.** Read the first cue to the player. Return to Record and press **+** beside Set for the next set. Changing Match returns to Set 1. Changing date starts at Match 1, Set 1. Returning to an existing combination brings back its tally.
 
-**Which button?** Use Net for a shot into the net, including a drop you can tag later. Use Missed Drop or Missed Smash for other mistakes on those shots. Use Out–Back for a long shot, Out–Side for a sideline miss and Out–Wide for a wide cross-court miss. These are working labels. Choose one per mistake and be consistent across games.
+### Which button?
+
+| What happened | Tap once |
+| --- | --- |
+| The shuttle hit the net | Net |
+| A shot went past the back line, such as a long clear | Out–Back |
+| A shot went over the sideline | Out–Side |
+| A cross-court shot went wide over the sideline | Out–Wide |
+| The clearest thing you saw was the missed shot or fault | Missed Drop, Missed Smash, Serve Fault or Other |
+
+Net and all three Out buttons already set the outcome. **No court tap is needed for an out shot.** The app retains the specific Out category without assuming which stroke was played. Use Out–Side if you saw a sideline miss and could not tell whether the shot was cross-court.
+
+The **Net** and **Out** controls above the court add an optional outcome to another category. For instance, tap Missed Drop and then Out if you did not see which line the shuttle crossed. Tap the outcome again to clear it. This still counts as one Missed Drop. Use Undo or History to correct an incorrect category.
+
+The eight zones describe the player's position at contact. Looking towards the net, choose left or right at the front service line, the front or back half of midcourt, or the back service line. Tap another zone to change it or use Remove. Each new error starts with no zone.
 
 ## What the numbers mean
 
 Insights opens on the player, date, match and set selected on Record. Choose **This match** or **All matches** to widen the view. **Filters** allows a match number, a set number and an inclusive date range. **History** opens on all matches for the player, most recently recorded first. The list has individual Edit and Delete controls. Deleting an entry or clearing data requires confirmation.
 
 - Percentages use all **recorded errors** in the selection. They are rounded independently. Nine net errors out of 24 recorded errors gives 38%. The app has no count of attempts, points or successful rallies.
+- With 1–7 recorded errors in the filtered view, Insights labels its cue as an [early indication](docs/early.png). At eight it switches to the usual wording. The threshold is a reminder about small samples. An empty view shows no cue.
 - The most frequent type determines one cue. Ties use the button order. Only explicit shot tags count towards the drop and smash breakdown. A specific Net cue needs at least two matching tags and a majority of **all** net errors.
-- Each coloured block on the heatmap shows the exact number of tagged errors there. Colours are relative to the busiest block in this view. The caption shows coverage. Untagged mistakes still count towards rankings and trends.
+- The heatmap adds up errors by **shot origin** across the eight zones. Colours are relative to the busiest zone in this view. The caption shows coverage and flags estimated locations from old records. Untagged mistakes still count towards rankings and trends.
 - Match trends use the three most frequent types in the filtered selection as consistent columns, with each set's full breakdown below. A match is one player, calendar date and match number. Empty sets and matches without logged errors have no entry.
 
 ### Coaching rules
@@ -48,17 +63,17 @@ These are simple suggestions for practice. A parent or coach can adapt them to t
 
 - In **Insights** or **History**, choose **Transfer data → Export JSON** to back up all players, the current session and all entries. Save the file outside the browser before clearing site data or changing phones.
 - To share a player's selected games, filter **History** and choose **Export CSV** above the log. This includes all matching entries, even if the list has a **Show more** button. **Transfer data → Export CSV** includes all players. Check names before sharing.
-- **Import JSON** validates a complete v1 backup, previews the number of new entries and asks for confirmation. A fresh or cleared tracker restores the backup's players and session. Otherwise it merges players by name and errors by ID, keeping the active session. Exact duplicates are skipped. Invalid files or conflicting versions of the same ID stop the import without changing existing data. Imports can restore entries previously deleted on this device.
+- **Import JSON** validates a complete v1 or v2 backup, previews the number of new entries and asks for confirmation. A fresh or cleared tracker restores the backup's players and session. Otherwise it merges players by name and errors by ID, keeping the active session. Exact duplicates are skipped. Invalid files or conflicting versions of the same ID stop the import without changing existing data. Imports can restore entries previously deleted on this device.
 - CSV is a UTF-8 spreadsheet export with a header row. Names that could be interpreted as formulas are prefixed with an apostrophe. Use JSON for restoring data.
 - **Clear all local data** removes the tracker’s players and entries in this browser after confirmation. It leaves the offline app and language preference in place.
 
 ## Data format
 
-The localStorage key `shuttlelog.v1` contains the same object as the JSON backup. The EN/DA choice is stored separately. A short valid example follows.
+The browser keeps the original localStorage key `shuttlelog.v1` so old data can be upgraded in place. The saved object and new JSON backups use format version 2. The EN/DA choice is stored separately. A short valid example follows.
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "players": ["Freja"],
   "session": {"player": "Freja", "date": "2026-03-19", "match": 1, "set": 1},
   "entries": [
@@ -71,8 +86,9 @@ The localStorage key `shuttlelog.v1` contains the same object as the JSON backup
       "timestamp": "2026-03-19T13:21:09.000Z",
       "errorType": "Net",
       "shot": "Drop",
-      "cell": "R4C2",
-      "zone": "Net"
+      "outcome": "Net",
+      "cell": null,
+      "zone": "Mid-front left"
     }
   ]
 }
@@ -80,8 +96,23 @@ The localStorage key `shuttlelog.v1` contains the same object as the JSON backup
 
 - The player name has 1–60 characters. Match and set are positive integers up to 999. The date is the selected local playing day. The timestamp is the UTC instant of recording and stays unchanged on edit. On a new day the app reopens with the last player and today's date.
 - `errorType` uses the eight English button names, including the en dash in the three Out categories. `shot` is null, or Drop or Smash on a Net entry. The UI language never changes the file format.
-- Both `cell` and `zone` are null until tagged. Rows run from R1 at the top to R8 at the bottom, columns C1–C4 from left to right as viewed. Keep the same viewpoint during the match. For an out shot, mark the nearest block. Its zone is Out. Otherwise rows 1/8 are Rear, 2/7 Mid, 3/6 Front and 4/5 Net. Columns map to left, centre, centre, right for Rear, Mid and Front. The heatmap uses the exact cell.
-- The previous canvas code used five columns. The new recording and analysis grids share a single 4 × 8 definition with 32 cells.
+- `outcome` is Net, Out or null. Net and Out–… categories determine it automatically. All other categories allow an optional outcome. Rankings use the primary error category once per record.
+- `zone` is one of the eight English names below, or null when the player’s position was not tagged. `cell` is null for all new entries. CSV retains the original columns and appends `outcome`.
+
+### Upgrading earlier 32-cell records
+
+Both browser startup and JSON import validate the full v1 data before mapping it. The old court showed both ends. The conversion folds the rows at the net and keeps left and right as they appeared on screen. It uses the original cell even when the old zone said Net or Out.
+
+| Old rows | C1 or C2 | C3 or C4 |
+| --- | --- | --- |
+| R4, R5 | Front left | Front right |
+| R3, R6 | Mid-front left | Mid-front right |
+| R2, R7 | Mid-back left | Mid-back right |
+| R1, R8 | Back left | Back right |
+
+Each new zone collects four old cells. Missing cells stay untagged. Outcomes come from the old **error type**. A location near the net by itself says nothing about the outcome.
+
+Earlier records may describe the shuttle's landing point. Player orientation was never recorded. The app preserves the original `cell` and marks these origins as estimates in History and Insights. Correct or remove a zone in History to replace that estimate and clear its old cell. The migration keeps event IDs, times, shots and categories. Reimporting unchanged old backups skips duplicates. Export a copy before making corrections if you want to keep the original cells.
 
 ## Local review and tests
 
@@ -93,7 +124,7 @@ python -m http.server 8000 --bind 127.0.0.1
 
 Open [the local tracker](http://127.0.0.1:8000/). The manifest, assets and worker use relative paths for a GitHub Pages project site. When changing shell files, increment the cache version in `sw.js` and update its file list as needed. Close existing tabs to let a new worker take over.
 
-Run the seven data tests with Node.js. The browser test additionally needs `playwright-core` available to Node and an installed Edge browser. Set `BROWSER=chrome` for installed Chrome. The optional test dependency can live outside the project. Set `SCREENSHOTS=1` to capture previews in the OS temporary directory.
+Run the nine data tests with Node.js. The browser test additionally needs `playwright-core` available to Node and an installed Edge browser. Set `BROWSER=chrome` for installed Chrome. The optional test dependency can live outside the project. Set `SCREENSHOTS=1` to capture previews in the OS temporary directory.
 
 ```sh
 node --test tests/tracker.test.mjs
@@ -104,12 +135,13 @@ node tests/browser.cjs
 
 | Check | Result |
 | --- | --- |
-| Data tests, Node 24 | 7 passed, including validation, date boundaries, all 32 cells, tag rules, grouping, CSV and merge behaviour |
+| Data tests, Node 24 | 9 passed, including all 32 legacy cells, eight origin totals, separate outcomes, validation, date boundaries, shot tags, grouping, CSV and merge behaviour |
 | Offline Edge, simulated touch at 390 × 844 | First tap saved immediately. Recorded 24 mistakes across all eight types, undid an extra tap and restored it |
 | Switching and review | Passed player, match, set and date filters, individual edit, cancelled delete and confirmed delete |
-| Analysis | 9/24 Net, 38%, 5 drops, 1 smash. Drop cue selected. Five tagged entries across four blocks, two in R1C1. Set and match totals matched |
+| Analysis | 9/24 Net, 38%, 5 drops, 1 smash. Drop cue selected. Five tagged entries across four zones, two in Back left. Checked the cue at seven and eight errors |
+| Migration | Offline upgrade from v1, duplicate v1 import, heatmap aggregation and persistent origin correction passed |
 | Portability and resilience | CSV download, JSON export → clear → import, duplicate import, invalid import, offline reload and direct index navigation passed. Forced storage failure showed a warning |
-| Layout | Record, Insights and History passed horizontal overflow checks at seven widths from 320 to 1366 pixels |
+| Layout | Record, Insights and History passed horizontal overflow checks at seven widths from 320 to 1366 pixels. All eight zones fit above navigation at 375 × 667, 360 × 740 and 390 × 844. At 320 × 568, scroll slightly past the setup controls to see all zones and error buttons together |
 
 ## Limitations and future work
 

@@ -22,19 +22,19 @@ A history of individual events gives us a practical starting point for the “Li
 
 For example, a parent might record these three observations in order.
 
-| Order | Error | Shot tag | Cell | Meaning |
+| Order | Error | Shot tag | Played from | Outcome |
 | --- | --- | --- | --- | --- |
-| 1 | Net | Drop | R4C2 | At the net |
-| 2 | Out–Back | Unknown | R1C3 | Out, near the far baseline |
-| 3 | Net | Drop | R4C2 | At the net |
+| 1 | Net | Drop | Mid-front left | Net |
+| 2 | Out–Back | Unknown | Back right | Out |
+| 3 | Net | Drop | Mid-front left | Net |
 
-Two of the three logged errors were drops into the net, both at the same cell. The next question is whether that pattern returns in later sets. Successful rallies, intervening strokes and the total number of attempted drops are unknown. Do not treat adjacent entries as consecutive shots or compute a shot failure rate from this history.
+Two of the three logged errors were drops into the net, both played from the same zone. This is an early observation. The next question is whether that pattern returns in later sets. Successful rallies, intervening strokes and the total number of attempted drops are unknown. Do not treat adjacent entries as consecutive shots or compute a shot failure rate from this history.
 
 ### Next stages
 
 1. **Find repeats with the current data.** V1 reports how often the leading error topped a player's selected matches, including ties. Next, try a rolling comparison of the last five matches with the five before them. Show counts, ties, how many were tagged and the observations behind a conclusion. Let a coach inspect one category on the heatmap. Avoid comparing raw counts as if matches were equally long.
 2. **Make the record durable.** Preserve event IDs. Give players, matches and sets stable IDs separate from their display names and numbers. Store order within each set, time, error category and optional details. Define how to merge edits, deletions and duplicate imports. Add a versioned migration and prove old backups still round-trip. Keep the friendly eight labels even if the internal codes become language independent.
-3. **Make the board searchable.** Keep the original 4 × 8 cell and grid version. Separate the location of the player, contact point and landing area when known. Record the player's end once per set if needed. Derive a player-relative view by rotating both row and column when ends change. Never guess orientation for earlier records. Show how many observations have usable locations.
+3. **Make the board searchable.** Use the eight player-relative origins for new observations. Keep migrated 4 × 8 cells identifiable as estimates. Separate player position, shot outcome and any future landing coordinates. Never guess a player's orientation from an older record. Show how many observations have usable locations.
 4. **Scale local storage when measurements justify it.** Benchmark saving and filtering a season of records on a low-end phone. Move to IndexedDB if rewriting a JSON snapshot slows taps or approaches the storage limit. Index by player, date, set and event order. Keep JSON exchange, offline use and data recovery.
 5. **Experiment with complete sequences in training.** A coach could deliberately annotate a short drill with a rally ID, ordered strokes, start and target cells, results and explicit gaps. Only complete sequences support move-by-move replay, alternate next shots and practice puzzles. Keep that experiment away from the parent's live keypad.
 

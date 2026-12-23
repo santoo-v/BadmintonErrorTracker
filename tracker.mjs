@@ -4,10 +4,31 @@ export const errors = [
   'Missed Drop', 'Missed Smash', 'Serve Fault', 'Other'
 ]
 
-export const cells = Array.from({ length: 32 }, (_, i) =>
-  `R${Math.floor(i / 4) + 1}C${i % 4 + 1}`)
+// A single player's half, from the net towards the baseline.
+export const zones = [
+  'Front left', 'Front right',
+  'Mid-front left', 'Mid-front right',
+  'Mid-back left', 'Mid-back right',
+  'Back left', 'Back right'
+]
 
-export function zoneFor(cell, errorType) {
+export function outcomeFor(type) {
+  if (type === 'Net') return 'Net'
+  return type.startsWith('Out–') ? 'Out' : null
+}
+
+// Old records contain a full court, with no indication of which end the
+// player faced. Fold at the net and preserve left/right as seen on screen.
+export function zoneFromCell(cell) {
+  if (cell === null) return null
+  if (typeof cell !== 'string' || !/^R[1-8]C[1-4]$/.test(cell)) throw new Error('Invalid cell')
+  const row = Number(cell[1])
+  const depth = row <= 4 ? 4 - row : row - 5
+  return zones[2 * depth + (Number(cell[3]) > 2 ? 1 : 0)]
+}
+
+// Only used to verify a v1 backup before converting its cells.
+function originalZone(cell, errorType) {
   if (!cell) return null
   if (errorType.startsWith('Out–')) return 'Out'
   const row = Number(cell[1])
@@ -23,7 +44,7 @@ export function localDay(now = new Date()) {
 
 export function emptyData() {
   return {
-    version: 1,
+    version: 2,
     players: ['Player 1'],
     session: { player: 'Player 1', date: localDay(), match: 1, set: 1 },
     entries: []
@@ -38,13 +59,14 @@ export function selectEntries(entries, {player, date, match, set, from, to}) {
 
 export function analyse(entries) {
   const counts = Object.fromEntries(errors.map(type => [type, 0]))
-  const heat = Object.fromEntries(cells.map(cell => [cell, 0]))
-  let tagged = 0, drops = 0, smashes = 0
+  const heat = Object.fromEntries(zones.map(zone => [zone, 0]))
+  let tagged = 0, mapped = 0, drops = 0, smashes = 0
   for (const e of entries) {
     counts[e.errorType]++
-    if (e.cell) {
-      heat[e.cell]++
+    if (e.zone) {
+      heat[e.zone]++
       tagged++
+      if (e.cell) mapped++
     }
     if (e.shot === 'Drop') drops++
     if (e.shot === 'Smash') smashes++
@@ -52,7 +74,7 @@ export function analyse(entries) {
   const ranking = errors.filter(type => counts[type])
     .map(type => ({type, count: counts[type], percent: Math.round(100 * counts[type] / entries.length)}))
     .sort((a, b) => b.count - a.count)
-  return { counts, ranking, heat, tagged, drops, smashes }
+  return { counts, ranking, heat, tagged, mapped, drops, smashes }
 }
 
 // Only specialise the cue when an observed shot accounts for a majority of
@@ -95,10 +117,10 @@ function validSession(s, players) {
 }
 
 // Parse a complete backup before changing anything. Only copy known fields.
-export function readData(text) {
-  const data = JSON.parse(text)
+export function readData(input) {
+  const data = typeof input === 'string' ? JSON.parse(input) : input
   const invalid = () => { throw new Error('Invalid backup') }
-  if (data?.version !== 1 || !Array.isArray(data.players) || !Array.isArray(data.entries)) invalid()
+  if (![1,2].includes(data?.version) || !Array.isArray(data.players) || !Array.isArray(data.entries)) invalid()
   const players = new Set(data.players)
   if (players.size !== data.players.length || !data.players.every(validName)
     || !validSession(data.session, players)) invalid()
@@ -109,14 +131,21 @@ export function readData(text) {
       || typeof e.id !== 'string' || !/^[\w-]{1,100}$/.test(e.id) || ids.has(e.id)
       || typeof e.timestamp !== 'string' || !Number.isFinite(Date.parse(e.timestamp))
       || new Date(e.timestamp).toISOString() !== e.timestamp
-      || (e.shot !== null && !(e.errorType === 'Net' && ['Drop', 'Smash'].includes(e.shot)))
-      || (e.cell !== null && !cells.includes(e.cell))
-      || e.zone !== zoneFor(e.cell, e.errorType)) invalid()
+      || (e.shot !== null && !(e.errorType === 'Net' && ['Drop', 'Smash'].includes(e.shot)))) invalid()
     ids.add(e.id)
-    const {id, player, date, match, set, timestamp, errorType, shot, cell, zone} = e
-    return {id, player, date, match, set, timestamp, errorType, shot, cell, zone}
+    const {id, player, date, match, set, timestamp, errorType, shot, cell} = e
+    const mapped = zoneFromCell(cell)
+    const implied = outcomeFor(errorType)
+    let {outcome, zone} = e
+    if (data.version === 1) {
+      if (zone !== originalZone(cell, errorType)) invalid()
+      zone = mapped
+      outcome = implied
+    } else if ((zone !== null && !zones.includes(zone)) || (cell && zone !== mapped)
+      || ![null, 'Net', 'Out'].includes(outcome) || (implied && outcome !== implied)) invalid()
+    return {id, player, date, match, set, timestamp, errorType, shot, outcome, cell, zone}
   })
-  return {version: 1, players: data.players, session: {player, date, match, set}, entries}
+  return {version: 2, players: data.players, session: {player, date, match, set}, entries}
 }
 
 export function mergeData(current, backup) {
@@ -138,7 +167,7 @@ export function mergeData(current, backup) {
 }
 
 export function csv(entries) {
-  const fields = ['id','player','date','match','set','timestamp','errorType','shot','cell','zone']
+  const fields = ['id','player','date','match','set','timestamp','errorType','shot','cell','zone','outcome']
   const rows = entries.map(e => fields.map(field => {
     let value = String(e[field] ?? '')
     // Keep names that look like spreadsheet formulas as literal text.

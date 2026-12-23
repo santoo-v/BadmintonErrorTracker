@@ -35,7 +35,9 @@ async function run(browser) {
   const content = selector => p.locator(selector).textContent()
   const state = () => p.evaluate(() => JSON.parse(localStorage.getItem('shuttlelog.v1')))
   const shot = async name => {
-    if (process.env.SCREENSHOTS) await p.screenshot({path:path.join(os.tmpdir(), 'shuttle-' + name + '.png')})
+    if (process.env.SCREENSHOTS) await p.screenshot({
+      path:path.join(os.tmpdir(), 'shuttle-' + name + '.png'), animations:'disabled'
+    })
   }
   const resize = (width,height) => p.setViewportSize({width,height})
   const noOverflow = async () => assert.equal(
@@ -48,7 +50,7 @@ async function run(browser) {
   await shot('desk')
   await resize(390,844)
   const record = key => tap('#keypad .' + key)
-  const cell = name => tap('#court [data-cell="' + name + '"]')
+  const zone = name => tap('#court [data-zone="' + name + '"]')
   const go = name => tap('[data-page="' + name + '"]')
   const top = () => p.evaluate(() => window.scrollTo(0,0))
   const confirm = (yes = true) => p.once('dialog', d => yes ? d.accept() : d.dismiss())
@@ -70,27 +72,61 @@ async function run(browser) {
   assert.equal((await state()).entries[0].player, 'Freja')
   await tap('#drop')
   await shot('tag')
-  await cell('R1C1')
+  assert.equal((await state()).entries[0].outcome,'Net')
+  for (const origin of ['Front left','Front right','Mid-front left','Mid-front right',
+    'Mid-back left','Mid-back right','Back left','Back right']) {
+    await zone(origin)
+    const data = await state()
+    assert.equal(data.entries.length, 1)
+    assert.equal(data.entries[0].zone, origin)
+    assert.equal(data.entries[0].outcome, 'Net')
+  }
+  await tap('#untag')
+  assert.equal((await state()).entries[0].zone,null)
+  await zone('Back left')
   await shot('court')
-  assert.equal((await state()).entries[0].zone, 'Rear left')
-  assert.equal(await p.locator('#court button').count(), 32)
+  assert.equal((await state()).entries[0].zone, 'Back left')
+  assert.equal(await p.locator('#court button').count(), 8)
   assert.ok(await p.evaluate(() => document.querySelector('#undo').getBoundingClientRect().top >= 0))
   await top()
   for (let i=1; i<9; i++) {
     await record('net')
     if (i<5) await tap('#drop')
     if (i===6) await tap('#smash')
-    const tag = {2:'R1C1',4:'R3C2',5:'R4C4'}[i]
+    if (i === 6 || i === 7) {
+      await go('insights')
+      assert.equal(await p.locator('.caution').isVisible(), i === 6)
+      if (i===6) {
+        assert.match(await content('#coaching'), /Too few errors/)
+        await shot('early')
+      }
+      await go('record')
+    }
+    const tag = {2:'Back left',4:'Mid-front left',5:'Front right'}[i]
     if (tag) {
-      await cell(tag)
+      await zone(tag)
       await top()
     }
   }
-  for (const [type,count] of Object.entries({back:4,side:3,wide:1,drop:3,smash:1,serve:2,other:1})) {
+  for (const [type,count] of Object.entries({back:4,side:3,drop:3,smash:1,serve:2,other:1,wide:1})) {
     for (let i=0; i<count; i++) await record(type)
-    if (type === 'back') {
-      await cell('R2C3')
-      assert.equal((await state()).entries.at(-1).zone, 'Out')
+    if (['back','side','wide'].includes(type)) {
+      const entry = (await state()).entries.at(-1)
+      assert.equal(entry.outcome,'Out')
+      assert.equal(entry.zone,null)
+      assert.equal(await p.locator('[data-outcome=Out]').getAttribute('aria-pressed'),'true')
+    }
+    if (type === 'drop') {
+      await tap('[data-outcome=Net]')
+      assert.equal((await state()).entries.at(-1).outcome,'Net')
+      await tap('[data-outcome=Out]')
+      assert.equal((await state()).entries.at(-1).outcome,'Out')
+      await tap('[data-outcome=Out]')
+      assert.equal((await state()).entries.at(-1).outcome,null)
+    }
+    if (type === 'wide') {
+      await zone('Mid-back right')
+      assert.equal((await state()).entries.at(-1).zone, 'Mid-back right')
       await top()
     }
   }
@@ -102,7 +138,7 @@ async function run(browser) {
   assert.equal(await content('#total'), '25')
   await tap('#undo')
   const entries = (await state()).entries
-  assert.deepEqual(entries.filter(e=>e.cell).map(e=>e.zone), ['Rear left','Rear left','Front centre','Net','Out'])
+  assert.deepEqual(entries.filter(e=>e.zone).map(e=>e.zone), ['Back left','Back left','Mid-front left','Front right','Mid-back right'])
   assert.deepEqual(await p.locator('#keypad strong').allTextContents(), ['9','4','3','1','3','1','2','1'])
   console.log('24 errors, 5 tags, net shot labels, undo and restore passed')
   await tap('#setPlus')
@@ -143,9 +179,9 @@ async function run(browser) {
   assert.equal(await content('#ranking .rank:first-child small'), '5 on drops · 1 on smashes')
   assert.match(await content('#coaching'), /Give your drops more room over the net/)
   assert.equal(await content('#coverage'), '5 of 24 errors tagged')
-  assert.equal(await content('#heat [data-cell=R1C1]'), '2')
-  assert.equal(await p.locator('#heat span').count(), 32)
-  assert.equal((await p.locator('#heat span').allTextContents()).reduce((sum,n)=>sum+Number(n),0), 5)
+  assert.equal(await content('#heat [data-zone="Back left"] strong'), '2')
+  assert.equal(await p.locator('#heat span').count(), 8)
+  assert.equal((await p.locator('#heat strong').allTextContents()).reduce((sum,n)=>sum+Number(n),0), 5)
   await tap('#whole')
   assert.match(await content('#scope'), /25 errors/)
   assert.equal(await p.locator('.sets > div').count(),2)
@@ -156,6 +192,7 @@ async function run(browser) {
   assert.deepEqual(await p.locator('.trend:not(.names) b:first-of-type').allTextContents(), ['9','0'])
   await p.selectOption('#filterPlayer', 'Lucas')
   assert.match(await content('#scope'), /1 error$/)
+  assert.ok(await p.locator('.caution').isVisible())
   await p.selectOption('#filterPlayer', '')
   assert.match(await content('#scope'), /27 errors/)
   await tap('#filters')
@@ -164,6 +201,7 @@ async function run(browser) {
   assert.match(await content('#scope'), /1 error$/)
   await p.fill('#from', '2099-12-01')
   assert.match(await content('#scope'), /0 errors$/)
+  assert.equal(await p.locator('.caution').count(),0)
   await p.fill('#from', entries[0].date)
   await p.fill('#to', entries[0].date)
   assert.match(await content('#scope'), /1 error$/)
@@ -173,9 +211,10 @@ async function run(browser) {
   await tap('.entry:first-child button:first-of-type')
   await p.selectOption('#editType','Net')
   await p.selectOption('#editShot','Smash')
-  await p.selectOption('#editCell','R6C4')
+  await p.selectOption('#editZone','Front right')
   await tap('#editor .primary')
   assert.equal((await state()).entries.at(-2).zone,'Front right')
+  assert.equal((await state()).entries.at(-2).outcome,'Net')
   confirm(false)
   await tap('.entry:first-child button:last-child')
   assert.equal((await state()).entries.length,27)
@@ -222,6 +261,25 @@ async function run(browser) {
       await noOverflow()
     }
     if (width === 320 || width === 375 || width === 768) await shot('width'+width)
+    const layout = await p.evaluate(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect()
+      return {
+        courtBottom:rect('#court').bottom, navTop:rect('nav').top,
+        smallestZone:Math.min(...Array.from(document.querySelectorAll('#court button'), el => el.offsetHeight)),
+        zoneWidth:rect('#court button').width
+      }
+    })
+    assert.ok(layout.smallestZone >= 44 && layout.zoneWidth >= 120, 'Small zone at ' + width)
+    if (width < 700 && height >= 667) assert.ok(layout.courtBottom <= layout.navTop,
+      'Court clipped at ' + width + ' ' + JSON.stringify(layout))
+    if (width === 320) {
+      // The shortest viewport may scroll past setup, retaining both controls.
+      const offset = layout.courtBottom - layout.navTop
+      await p.evaluate(y => window.scrollTo(0,y), offset)
+      assert.ok(await p.evaluate(() => document.querySelector('#keypad').getBoundingClientRect().top >=
+        document.querySelector('.tally').getBoundingClientRect().bottom))
+      await top()
+    }
     if (width < 700) assert.ok(await p.evaluate(() =>
       document.querySelector('#keypad').getBoundingClientRect().bottom <=
       document.querySelector('nav').getBoundingClientRect().top), 'Bottom row clipped at ' + width)
@@ -238,6 +296,51 @@ async function run(browser) {
   assert.equal(await other.locator('#total').textContent(), '25')
   assert.deepEqual(await state(), JSON.parse(backup))
   console.log('Invalid import, offline direct navigation and storage failure warning passed')
+  await other.close()
+  await resize(390,844)
+  const {session} = await state()
+  const legacy = {
+    version:1, players:[session.player], session,
+    entries:[
+      {cell:'R1C1',zone:'Rear left',errorType:'Missed Drop'},
+      {cell:'R8C2',zone:'Out',errorType:'Out–Back'},
+      {cell:'R4C4',zone:'Net',errorType:'Net'},
+      {cell:null,zone:null,errorType:'Other'}
+    ].map((entry,i) => ({...session,...entry,shot:null,id:'legacy-'+i,timestamp:new Date(i*1000).toISOString()}))
+  }
+  await p.evaluate(backup => {
+    localStorage.setItem('shuttlelog.v1',JSON.stringify(backup))
+    localStorage.setItem('shuttlelog.language','en')
+  },legacy)
+  await p.reload()
+  const migrated = await state()
+  assert.equal(migrated.version,2)
+  assert.deepEqual(migrated.entries.map(e => e.zone),['Back left','Back left','Front right',null])
+  assert.deepEqual(migrated.entries.map(e => e.outcome),[null,'Out','Net',null])
+  await go('insights')
+  assert.match(await content('#mapped'), /3 estimated/)
+  assert.equal(await content('#heat [data-zone="Back left"] strong'),'2')
+  await go('history')
+  await tap('#backup')
+  confirm()
+  await upload(JSON.stringify(legacy))
+  await p.locator('#transfer').waitFor({state:'hidden'})
+  assert.deepEqual(await state(),migrated)
+  await tap('.entry:nth-child(3) button:first-of-type')
+  await p.selectOption('#editZone','Front left')
+  await tap('#editor .primary')
+  const corrected = (await state()).entries[1]
+  assert.equal(corrected.zone,'Front left')
+  assert.equal(corrected.cell,null)
+  assert.equal(corrected.outcome,'Out')
+  await p.reload()
+  assert.deepEqual((await state()).entries[1],corrected)
+  await go('history')
+  await tap('#backup')
+  const upgradedFile = JSON.parse(await saveFile('#json'))
+  assert.deepEqual(upgradedFile,await state())
+  assert.equal(upgradedFile.entries[0].cell,'R1C1')
+  console.log('Offline v1 upgrade, legacy JSON reimport, combined heatmap counts and correction passed')
   assert.deepEqual(issues, [])
 }
 
