@@ -1,116 +1,180 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Badminton Match Tracker</title>
-  <link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#006957">
+  <title>ShuttleLog · Badminton Error Tracker</title>
+  <link rel="icon" href="./icon.svg">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <h1>Badminton Match Tracker</h1>
-
-  <!-- Auth Controls -->
-  <div id="authControls" class="auth-controls">
-    <span id="userInfo"></span>
-    <button id="createProfileBtn" style="display:none">Create Player Profile</button>
-    <button id="loginBtn">Login with Google</button>
-    <button id="logoutBtn" class="danger" style="display:none;">Logout</button>
-  </div>
-
-  <!-- Tabs -->
-  <nav class="tabs">
-    <button id="recordTabBtn" class="tab-btn active">Record Errors</button>
-    <button id="dataTabBtn" class="tab-btn">View Data</button>
-    <button id="insightsTabBtn" class="tab-btn">Insights</button>
-  </nav>
-
-  <div class="container" id="mainApp" style="display:none;">
-    <!-- Player Profile Manager -->
-    <div id="playerManager">
-      <label for="playerSelect">Select Player:</label>
-      <select id="playerSelect"></select>
-    </div>
-
-    <!-- Record Tab -->
-    <div id="recordTab">
-      <form id="sessionForm" class="grid-form">
-        <div class="form-grid">
-          <label>Date: <input type="date" id="sessionDate" required></label>
-          <label>Match: <input type="text" id="sessionMatch" placeholder="Team A vs Team B" required></label>
-          <label>Set #: <input type="number" id="sessionSet" min="1" required></label>
-        </div>
-        <button type="submit" id="startBtn" class="action-buttons">Start</button>
-      </form>
-
-      <div id="recordingSection" class="recording-section">
-        <div class="recording-header">
-          <p>Recording for: <span id="currentSession"></span></p>
-          <button id="finishBtn" class="action-buttons">Finish</button>
-        </div>
-
-        <form id="errorForm" class="error-form">
-          <label>Error Type:
-            <select id="errorType" required>
-              <option>Servefault</option>
-              <option>Net-drop</option>
-              <option>Cross-court OOB</option>
-              <option>Smash in net</option>
-              <option>Smash OOB</option>
-              <option>Lift too short</option>
-              <option>Clear-out OOB</option>
-              <option>Tactical error</option>
-            </select>
-          </label>
-          <button type="submit" id="addErrorBtn" disabled>Add Error</button>
-        </form>
-
-        <p class="court-instruction">Click on the court to mark error zone:</p>
-        <canvas id="courtCanvas" width="384" height="768"></canvas>
-
-        <div class="zone-display">
-          <p>Selected cell: <strong><span id="selectedZone">None</span></strong></p>
-        </div>
+  <header>
+    <div class="shell header">
+      <h1><img src="./icon.svg" width="38" height="38" alt="">ShuttleLog</h1>
+      <nav>
+        <button data-page="record" aria-current="page"><i data-icon="record"></i><span data-da="Registrér">Record</span></button>
+        <button data-page="insights"><i data-icon="insights"></i><span data-da="Indsigt">Insights</span></button>
+        <button data-page="history"><i data-icon="history"></i><span data-da="Historik">History</span></button>
+      </nav>
+      <div class="utilities">
+        <span class="status"><i data-icon="ready"></i><span id="status"></span></span>
+        <div class="languages"><button lang="en" id="en">EN</button><button lang="da" id="da">DA</button></div>
       </div>
     </div>
+  </header>
+  <main class="shell">
+    <noscript>Turn on JavaScript to record errors on this device.</noscript>
+    <p id="warning" role="alert" hidden></p>
+    <section id="record">
+      <div class="session panel">
+        <div class="person">
+          <label class="picker">
+            <i class="avatar" data-icon="user"></i>
+            <strong id="playerName"></strong><i data-icon="down"></i>
+            <select id="player" class="overlay"></select>
+          </label>
+          <button id="addPlayer"><i data-icon="addUser"></i></button>
+        </div>
+        <label class="picker date">
+          <i data-icon="calendar"></i><span id="day"></span><i data-icon="down"></i>
+          <input type="date" id="date" max="9999-12-31" class="overlay" required>
+        </label>
+        <div class="stepper">
+          <span data-da="Kamp">Match</span>
+          <div><button id="matchMinus"><i data-icon="minus"></i></button><strong id="match"></strong><button id="matchPlus"><i data-icon="plus"></i></button></div>
+        </div>
+        <div class="stepper">
+          <span data-da="Sæt">Set</span>
+          <div><button id="setMinus"><i data-icon="minus"></i></button><strong id="set"></strong><button id="setPlus"><i data-icon="plus"></i></button></div>
+        </div>
+      </div>
+      <div class="columns">
+        <div class="logging">
+          <div class="tally">
+            <div aria-live="polite" aria-atomic="true">
+              <div class="eyebrow" data-da="Dette sæt">This set</div>
+              <div class="total"><strong id="total"></strong><span id="unit"></span></div>
+              <div id="leaders"></div>
+            </div>
+            <button id="undo"><i data-icon="undo"></i><span data-da="Fortryd">Undo</span></button>
+          </div>
+          <div class="section-title">
+            <h2 data-da="Registrér fejl">Record error</h2>
+            <span class="tap-hint" data-da="Ét tryk pr. fejl">One tap per error</span>
+            <span class="court-hint" data-da="Banezone nedenfor ↓">Court zone below ↓</span>
+          </div>
+          <div id="keypad"></div>
+          <div class="latest">
+            <i data-icon="clock"></i><span id="last" aria-live="polite"></span>
+            <div id="shots" hidden><button id="drop">Drop</button><button id="smash">Smash</button></div>
+          </div>
+        </div>
+        <section class="panel court-panel">
+          <div class="section-title">
+            <h2 data-da="Banezone">Court zone</h2>
+            <span class="badge" data-da="Valgfrit">Optional</span>
+          </div>
+          <p data-da="Tryk på et felt for at placere den seneste fejl.">Tap a block to tag the last error.</p>
+          <div id="court" class="court"></div>
+          <div class="zone-line"><i data-icon="location"></i><span id="zone" aria-live="polite"></span>
+            <button id="untag" hidden data-da="Fjern">Remove</button>
+          </div>
+        </section>
+      </div>
+    </section>
 
-    <!-- Data Tab -->
-    <div id="dataTab" style="display:none">
-      <h2>Logged Errors</h2>
-      <button id="deleteAllBtn" class="danger">Delete All Records</button>
-      <table id="errorTable">
-        <thead>
-          <tr>
-            <th>Date</th><th>Match</th><th>Player</th><th>Set</th><th>Error</th><th>Cell</th>
-          </tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-    </div>
-  </div>
+    <section id="review" hidden>
+      <div class="section-title review-title">
+        <h2 id="reviewTitle"></h2>
+        <button id="backup" class="btn"><i data-icon="download"></i><span data-da="Flyt data">Transfer data</span></button>
+      </div>
+      <div class="panel filters">
+        <select id="filterPlayer"></select>
+        <div class="presets">
+          <button id="current" data-da="Dette sæt">This set</button>
+          <button id="whole" data-da="Denne kamp">This match</button>
+          <button id="all" data-da="Alle kampe">All matches</button>
+        </div>
+        <button id="filters" aria-expanded="false" aria-controls="details"><i data-icon="filter"></i><span data-da="Filtre">Filters</span></button>
+        <div id="details" hidden>
+          <label><span data-da="Kamp">Match</span><select id="filterMatch"></select></label>
+          <label><span data-da="Sæt">Set</span><select id="filterSet"></select></label>
+          <label><span data-da="Fra">From</span><input id="from" type="date"></label>
+          <label><span data-da="Til">To</span><input id="to" type="date"></label>
+        </div>
+      </div>
+      <p class="summary" id="scope" aria-live="polite"></p>
+      <section id="insights">
+        <div class="columns">
+          <div>
+            <div id="coaching" class="coaching"></div>
+            <div class="panel card">
+              <h3 data-da="Hyppigste fejl">Top errors</h3>
+              <div id="ranking"></div>
+            </div>
+          </div>
+          <div class="panel court-panel">
+            <h3 data-da="Fejlkort">Court heatmap</h3>
+            <p id="coverage"></p>
+            <div id="heat" class="court"></div>
+            <div id="legend"></div>
+          </div>
+        </div>
+        <div class="panel card">
+          <div class="section-title">
+            <h3 data-da="Udvikling pr. kamp">Match trends</h3>
+            <button id="showAll" class="link" data-da="Vis alle kampe">Show all matches</button>
+          </div>
+          <div id="trends"></div>
+        </div>
+      </section>
+      <section id="history" class="panel card">
+        <div class="section-title">
+          <h3 data-da="Registrerede fejl">Error log</h3>
+          <button id="exportView" class="link"><i data-icon="download"></i><span data-da="Gem som CSV">Export CSV</span></button>
+        </div>
+        <div id="log"></div>
+        <button id="more" class="btn" data-da="Vis flere">Show more</button>
+      </section>
+    </section>
+  </main>
 
-  <!-- Insights Tab -->
-  <div id="insightsTab" style="display: none;">
-    <h2> Insights </h2>
-    <p> Coming soon....</p>
-  </div>
-
-  <!-- Player Profile Modal -->
-  <div id="playerModal" class="modal" style="display:none;">
-    <div class="modal-content">
-      <span id="closeModal" class="close">&times;</span>
-      <h2>Create Player Profile</h2>
-      <form id="profileForm">
-        <label>Name (required): <input type="text" id="profileName" required></label><br>
-        <label>Age (optional): <input type="number" id="profileAge"></label><br>
-        <label>City (optional): <input type="text" id="profileCity"></label><br><br>
-        <button type="submit">Save Profile</button>
-      </form>
-      <h3>Existing Player Profiles:</h3>
-      <ul id="existingPlayers"></ul>
-    </div>
-  </div>
-
-  <script type="module" src="auth.js"></script>
-  <script type="module" src="app.js"></script>
+  <dialog id="profile">
+    <form id="profileForm">
+      <div class="section-title"><h2 id="profileTitle"></h2><button type="button" class="close"><i data-icon="close"></i></button></div>
+      <label><span data-da="Spillernavn">Player name</span><input id="name" maxlength="60" required autocomplete="off"></label>
+      <p id="profileHelp"></p>
+      <button class="btn primary" data-da="Gem">Save</button>
+    </form>
+  </dialog>
+  <dialog id="transfer">
+    <div class="section-title"><h2 data-da="Flyt data">Transfer data</h2><button class="close"><i data-icon="close"></i></button></div>
+    <p data-da="Data gemmes kun i denne browser. Gem alle spillere og kampe som JSON til gendannelse eller CSV til et regneark.">Data stays in this browser. Save all players and matches as JSON for backup or CSV for a spreadsheet.</p>
+    <button class="btn" id="json"><i data-icon="download"></i><span data-da="Gem JSON">Export JSON</span></button>
+    <button class="btn" id="csv"><i data-icon="download"></i><span data-da="Gem CSV">Export CSV</span></button>
+    <button class="btn" id="import"><i data-icon="upload"></i><span data-da="Indlæs JSON">Import JSON</span></button>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+    <p data-da="Import tilføjer nye fejl og springer dubletter over.">Import adds new errors and skips duplicates.</p>
+    <button class="btn danger" id="clear"><i data-icon="trash"></i><span data-da="Slet alle lokale data">Clear all local data</span></button>
+  </dialog>
+  <dialog id="editor">
+    <form id="editForm">
+      <div class="section-title"><h2 data-da="Ret fejl">Edit error</h2><button type="button" class="close"><i data-icon="close"></i></button></div>
+      <label><span data-da="Spiller">Player</span><select id="editPlayer"></select></label>
+      <label><span data-da="Dato">Date</span><input type="date" id="editDate" max="9999-12-31" required></label>
+      <div class="pair">
+        <label><span data-da="Kamp">Match</span><input type="number" id="editMatch" min="1" max="999" required></label>
+        <label><span data-da="Sæt">Set</span><input type="number" id="editSet" min="1" max="999" required></label>
+      </div>
+      <label><span data-da="Fejl">Error</span><select id="editType"></select></label>
+      <label><span data-da="Slag">Shot</span><select id="editShot"></select></label>
+      <label><span data-da="Banezone">Court zone</span><select id="editCell"></select></label>
+      <button class="btn primary" data-da="Gem ændringer">Save changes</button>
+    </form>
+  </dialog>
+  <div id="notice" role="status" hidden><span></span><button id="restore" data-da="Gendan">Restore</button></div>
 </body>
 </html>

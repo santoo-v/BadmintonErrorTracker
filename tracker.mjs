@@ -1,0 +1,149 @@
+// The order also breaks ties in the ranking. The English names are the file format.
+export const errors = [
+  'Net', 'Out–Back', 'Out–Side', 'Out–Wide',
+  'Missed Drop', 'Missed Smash', 'Serve Fault', 'Other'
+]
+
+export const cells = Array.from({ length: 32 }, (_, i) =>
+  `R${Math.floor(i / 4) + 1}C${i % 4 + 1}`)
+
+export function zoneFor(cell, errorType) {
+  if (!cell) return null
+  if (errorType.startsWith('Out–')) return 'Out'
+  const row = Number(cell[1])
+  const depth = ['Rear', 'Mid', 'Front', 'Net'][Math.min(row, 9 - row) - 1]
+  const side = ['left', 'centre', 'centre', 'right'][Number(cell[3]) - 1]
+  return depth === 'Net' ? depth : `${depth} ${side}`
+}
+
+export function localDay(now = new Date()) {
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+  return local.toISOString().slice(0, 10)
+}
+
+export function emptyData() {
+  return {
+    version: 1,
+    players: ['Player 1'],
+    session: { player: 'Player 1', date: localDay(), match: 1, set: 1 },
+    entries: []
+  }
+}
+
+export function selectEntries(entries, {player, date, match, set, from, to}) {
+  return entries.filter(e => (!player || player === e.player)
+    && (!date || date === e.date) && (!match || match === e.match)
+    && (!set || set === e.set) && (!from || e.date >= from) && (!to || e.date <= to))
+}
+
+export function analyse(entries) {
+  const counts = Object.fromEntries(errors.map(type => [type, 0]))
+  const heat = Object.fromEntries(cells.map(cell => [cell, 0]))
+  let tagged = 0, drops = 0, smashes = 0
+  for (const e of entries) {
+    counts[e.errorType]++
+    if (e.cell) {
+      heat[e.cell]++
+      tagged++
+    }
+    if (e.shot === 'Drop') drops++
+    if (e.shot === 'Smash') smashes++
+  }
+  const ranking = errors.filter(type => counts[type])
+    .map(type => ({type, count: counts[type], percent: Math.round(100 * counts[type] / entries.length)}))
+    .sort((a, b) => b.count - a.count)
+  return { counts, ranking, heat, tagged, drops, smashes }
+}
+
+// Only specialise the cue when an observed shot accounts for a majority of
+// all Net errors, including those without a shot tag.
+export function coachingPattern({ranking, drops, smashes}) {
+  const top = ranking[0]
+  if (top?.type === 'Net') {
+    if (drops >= 2 && drops > top.count / 2) return 'Net on drops'
+    if (smashes >= 2 && smashes > top.count / 2) return 'Net on smashes'
+  }
+  return top?.type
+}
+
+// Match numbers restart each day. Keep sets and players separate even in an all-player view.
+export function byMatch(entries) {
+  const matches = new Map()
+  for (const entry of entries) {
+    const {player, date, match, set} = entry
+    const key = JSON.stringify([player, date, match])
+    if (!matches.has(key)) matches.set(key, {player, date, match, sets: new Map(), entries: []})
+    const group = matches.get(key)
+    group.entries.push(entry)
+    if (!group.sets.has(set)) group.sets.set(set, [])
+    group.sets.get(set).push(entry)
+  }
+  return [...matches.values()].sort((a,b) => a.date.localeCompare(b.date)
+    || a.match - b.match || a.player.localeCompare(b.player))
+}
+
+export function validName(name) {
+  return typeof name === 'string' && name.trim() === name && name.length > 0
+    && name.length <= 60 && !/[\x00-\x1f\x7f]/.test(name)
+}
+
+function validSession(s, players) {
+  return s && players.has(s.player) && typeof s.date === 'string'
+    && /^\d{4}-\d{2}-\d{2}$/.test(s.date) && !s.date.startsWith('0000')
+    && Number.isFinite(Date.parse(s.date)) && new Date(s.date).toISOString().startsWith(s.date)
+    && [s.match, s.set].every(n => Number.isInteger(n) && n > 0 && n <= 999)
+}
+
+// Parse a complete backup before changing anything. Only copy known fields.
+export function readData(text) {
+  const data = JSON.parse(text)
+  const invalid = () => { throw new Error('Invalid backup') }
+  if (data?.version !== 1 || !Array.isArray(data.players) || !Array.isArray(data.entries)) invalid()
+  const players = new Set(data.players)
+  if (players.size !== data.players.length || !data.players.every(validName)
+    || !validSession(data.session, players)) invalid()
+  const { player, date, match, set } = data.session
+  const ids = new Set()
+  const entries = data.entries.map(e => {
+    if (!validSession(e, players) || !errors.includes(e.errorType)
+      || typeof e.id !== 'string' || !/^[\w-]{1,100}$/.test(e.id) || ids.has(e.id)
+      || typeof e.timestamp !== 'string' || !Number.isFinite(Date.parse(e.timestamp))
+      || new Date(e.timestamp).toISOString() !== e.timestamp
+      || (e.shot !== null && !(e.errorType === 'Net' && ['Drop', 'Smash'].includes(e.shot)))
+      || (e.cell !== null && !cells.includes(e.cell))
+      || e.zone !== zoneFor(e.cell, e.errorType)) invalid()
+    ids.add(e.id)
+    const {id, player, date, match, set, timestamp, errorType, shot, cell, zone} = e
+    return {id, player, date, match, set, timestamp, errorType, shot, cell, zone}
+  })
+  return {version: 1, players: data.players, session: {player, date, match, set}, entries}
+}
+
+export function mergeData(current, backup) {
+  if (!current.entries.length && current.players.length === 1 && current.players[0] === 'Player 1') {
+    return backup
+  }
+  const ids = new Map(current.entries.map(e => [e.id, e]))
+  const added = []
+  for (const e of backup.entries) {
+    const prior = ids.get(e.id)
+    if (!prior) added.push(e)
+    else if (Object.keys(e).some(key => prior[key] !== e[key])) throw new Error('Conflict')
+  }
+  return {
+    ...current,
+    players: [...new Set([...current.players, ...backup.players])],
+    entries: [...current.entries, ...added].sort((a,b) => a.timestamp.localeCompare(b.timestamp))
+  }
+}
+
+export function csv(entries) {
+  const fields = ['id','player','date','match','set','timestamp','errorType','shot','cell','zone']
+  const rows = entries.map(e => fields.map(field => {
+    let value = String(e[field] ?? '')
+    // Keep names that look like spreadsheet formulas as literal text.
+    if (/^\s*[=+@-]/.test(value)) value = "'" + value
+    return '"' + value.replaceAll('"', '""') + '"'
+  }).join(','))
+  return '\ufeff' + [fields.join(','), ...rows].join('\r\n') + '\r\n'
+}

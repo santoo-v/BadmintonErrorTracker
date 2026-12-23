@@ -1,327 +1,652 @@
-// app.js
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import {
-  getFirestore,
-  collection,
-  query,
-  orderBy,
-  getDocs,
-  addDoc,
-  setDoc,
-  doc,
-  serverTimestamp,
-  deleteDoc
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+  errors, cells, zoneFor, localDay, emptyData, selectEntries, analyse, coachingPattern,
+  byMatch, validName, readData, mergeData, csv
+} from './tracker.mjs'
+import { icon } from './icons.mjs'
 
-const firebaseConfig = {
-  apiKey: "AIzaSyBWmf_VuollXXwIsgDjofi9ToTkfvDJc0M",
-  authDomain: "bmatchtracker.firebaseapp.com",
-  projectId: "bmatchtracker",
-  storageBucket: "bmatchtracker.appspot.com",
-  messagingSenderId: "188991740256",
-  appId: "1:188991740256:web:6b5b9d0c7804766266a605"
-};
+const $ = id => document.getElementById(id)
+const storageKey = 'shuttlelog.v1'
+let data = emptyData()
+let language = 'en'
+let page = 'record'
+let storageBlocked = false
+let writeFailed = false
+let offlineReady = false
+let toastTimer
 
-import {auth, provider} from './auth.js';
-import {
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
-
-const playerSelect = document.getElementById('playerSelect');
-const createProfileBtn = document.getElementById('createProfileBtn');
-const modal = document.getElementById('playerModal');
-const closeModal = document.getElementById('closeModal');
-const profileForm = document.getElementById('profileForm');
-const profileName = document.getElementById('profileName');
-const profileAge = document.getElementById('profileAge');
-const profileCity = document.getElementById('profileCity');
-
-
-const loginBtn = document.getElementById("loginBtn");
-const logoutBtn = document.getElementById("logoutBtn");
-const userInfo = document.getElementById("userInfo");
-const mainApp = document.getElementById("mainApp");
-
-
-loginBtn.onclick = () => {
-  signInWithPopup(auth, provider)
-    .then((result) => {
-      console.log("Signed in:", result.user.displayName);
-    })
-    .catch((error) => {
-      alert("Login failed: " + error.message);
-    });
-};
-
-logoutBtn.onclick = () => {
-  signOut(auth);
-};
-
-onAuthStateChanged(auth, (user) => {
-  if (user) {
-    window.currentUser = user;
-    userInfo.textContent = `👤 ${user.displayName}`;
-    loginBtn.style.display = "none";
-    logoutBtn.style.display = "inline";
-    mainApp.style.display = "block";
-    document.getElementById('createProfileBtn').style.display = 'inline-block';
-    loadPlayerProfiles(); //
-  } else {
-    userInfo.textContent = "Not logged in";
-    loginBtn.style.display = "inline";
-    logoutBtn.style.display = "none";
-    mainApp.style.display = "none";
-    window.currentUser = null;
-    document.getElementById('createProfileBtn').style.display = 'none';
-  }
-});
-
-const recordTabBtn = document.getElementById('recordTabBtn');
-const dataTabBtn = document.getElementById('dataTabBtn');
-const insightsTabBtn = document.getElementById('insightsTabBtn');
-const playerManager = document.getElementById('playerManager');
-
-const sessionForm  = document.getElementById('sessionForm');
-const recSection   = document.getElementById('recordingSection');
-const currSess     = document.getElementById('currentSession');
-const finishBtn    = document.getElementById('finishBtn');
-const deleteAllBtn = document.getElementById('deleteAllBtn');
-const errorForm    = document.getElementById('errorForm');
-const tableBody    = document.querySelector('#errorTable tbody');
-const canvas       = document.getElementById('courtCanvas');
-const ctx          = canvas.getContext('2d');
-const selZoneSpan  = document.getElementById('selectedZone');
-const addErrorBtn  = document.getElementById('addErrorBtn');
-
-const courtImg = new Image();
-courtImg.src = 'BadmintonCourt.png';
-
-let entries = [];
-let sessionDate, sessionMatch, sessionPlayer, sessionSet, selZone = null;
-const ROWS = 8, COLS = 5;
-
-function switchTab(tab) {
-  document.getElementById('recordTab').style.display = tab === 'record' ? '' : 'none';
-  document.getElementById('dataTab').style.display = tab === 'data' ? '' : 'none';
-  const insightsEl = document.getElementById('insightsTab');
-  if (insightsEl) insightsEl.style.display = tab === 'insights' ? '' : 'none';
-
-  recordTabBtn.classList.toggle('active', tab === 'record');
-  dataTabBtn.classList.toggle('active', tab === 'data');
-  insightsTabBtn.classList.toggle('active', tab === 'insights');
-  if (tab === 'record') {
-    sessionForm.style.display = 'none'; // hide form during recording
-    drawGrid();
-  } else {
-    sessionForm.style.display = 'flex'; // restore form in other tabs
-  }
-  }
-
-recordTabBtn.onclick = () => switchTab('record');
-dataTabBtn.onclick = () => switchTab('data');
-insightsTabBtn.onclick = () => switchTab('insights');
-
-function populatePlayers(players) {
-  playerSelect.innerHTML = '';
-  const allOpt = document.createElement('option');
-  allOpt.textContent = 'Show All';
-  allOpt.value = '';
-  playerSelect.appendChild(allOpt);
-  players.forEach(name => {
-    const opt = document.createElement('option');
-    opt.textContent = name;
-    opt.value = name;
-    playerSelect.appendChild(opt);
-  });
-  sessionPlayer = '';
+try {
+  const saved = localStorage.getItem(storageKey)
+  if (saved !== null) data = readData(saved)
+  if (localStorage.getItem('shuttlelog.language') === 'da') language = 'da'
+} catch {
+  storageBlocked = true
+}
+// Resume today's session, but don't put a new day's errors into yesterday's match.
+if (data.session.date !== localDay()) {
+  data.session = {player: data.session.player, date: localDay(), match: 1, set: 1}
 }
 
-async function loadPlayerProfiles() {
-  if (!window.currentUser) return;
-  const docRef = doc(db, 'users', window.currentUser.uid);
-  const docSnap = await getDocs(collection(docRef, 'players'));
-  const names = docSnap.docs.map(d => d.id);
-  populatePlayers(names);
-  console.log("Loading player profiles for:", window.currentUser?.uid);
-  console.log("Players found:", names);
+const t = (en, da) => language === 'da' ? da : en
+const errorLabel = type => t(type, ['Net', 'Ud–Bag', 'Ud–Side', 'Ud–Bred', 'Misset drop',
+  'Misset smash', 'Servefejl', 'Andet'][errors.indexOf(type)])
+const errorCount = count => count + ' ' + t(count === 1 ? 'error' : 'errors', 'fejl')
+const sessionText = s => t(`Match ${s.match} · Set ${s.set}`, `Kamp ${s.match} · Sæt ${s.set}`)
+const locale = () => t('en-GB', 'da-DK')
+const dayText = (date, includeYear = true) => new Date(date + 'T12:00:00').toLocaleDateString(locale(), {
+  day: 'numeric', month: 'short', year: includeYear ? 'numeric' : undefined
+})
+const timeText = e => new Date(e.timestamp).toLocaleTimeString(locale(), {hour:'2-digit', minute:'2-digit'})
+
+function zoneText(cell, type) {
+  const zone = zoneFor(cell, type)
+  const words = {Rear:'Bag', Mid:'Midt', Front:'For', left:'venstre', centre:'midt', right:'højre', Net:'Net', Out:'Ud'}
+  return cell + ' · ' + t(zone, zone.split(' ').map(word => words[word]).join(' '))
 }
 
-playerSelect.onchange = () => {
-  sessionPlayer = playerSelect.value;
-};
-
-createProfileBtn.onclick = async () => {
-  if (!window.currentUser) return;
-  modal.style.display = 'block';
-
-  // Load existing player profiles into modal list
-  const list = document.getElementById('existingPlayers');
-  list.innerHTML = '';
-  const docRef = doc(db, 'users', window.currentUser.uid);
-  const docSnap = await getDocs(collection(docRef, 'players'));
-
-  docSnap.docs.forEach(d => {
-    const li = document.createElement('li');
-    const data = d.data();
-    li.innerHTML = `
-      ${d.id}${data.city ? ' - ' + data.city : ''}${data.age ? ' (' + data.age + ')' : ''}
-      <button class="delete-profile" data-name="${d.id}" title="Delete">×</button>
-    `;
-    list.appendChild(li);
-  });
-
-  // Add delete handler for each button
-  list.querySelectorAll('.delete-profile').forEach(btn => {
-    btn.onclick = async () => {
-      const name = btn.dataset.name;
-      if (!confirm(`Delete profile for ${name}?`)) return;
-      const ref = doc(db, 'users', window.currentUser.uid, 'players', name);
-      await deleteDoc(ref);
-      await loadPlayerProfiles(); // refresh dropdown
-      createProfileBtn.click();   // refresh modal
-    };
-  });
-};
-
-closeModal.onclick = () => {
-  modal.style.display = 'none';
-};
-
-profileForm.onsubmit = async e => {
-  e.preventDefault();
-  if (!window.currentUser) return;
-  const name = profileName.value.trim();
-  const age = profileAge.value.trim();
-  const city = profileCity.value.trim();
-  if (!name) return alert('Player name is required');
-  const docRef = doc(db, 'users', window.currentUser.uid, 'players', name);
-  await setDoc(docRef, { age, city, created: serverTimestamp() });
-  modal.style.display = 'none';
-  profileForm.reset();
-  loadPlayerProfiles();
-};
-
-canvas.addEventListener('click', e => {
-  const rect = canvas.getBoundingClientRect();
-  const x = e.clientX - rect.left, y = e.clientY - rect.top;
-  const cellW = canvas.width / COLS, cellH = canvas.height / ROWS;
-  const col = Math.floor(x / cellW), row = Math.floor(y / cellH);
-  selZone = row * COLS + col;
-  selZoneSpan.textContent = `R${row+1}C${col+1}`;
-  addErrorBtn.disabled = false;
-  drawGrid();
-});
-
-function drawGrid() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(courtImg, 0, 0, canvas.width, canvas.height);
-  const W = canvas.width, H = canvas.height;
-  const cellW = W / COLS, cellH = H / ROWS;
-  ctx.strokeStyle = '#ff000080';
-  for (let i = 0; i <= COLS; i++) {
-    ctx.beginPath(); ctx.moveTo(i * cellW, 0); ctx.lineTo(i * cellW, H); ctx.stroke();
-  }
-  for (let j = 0; j <= ROWS; j++) {
-    ctx.beginPath(); ctx.moveTo(0, j * cellH); ctx.lineTo(W, j * cellH); ctx.stroke();
-  }
-  if (selZone !== null) {
-    const col = selZone % COLS, row = Math.floor(selZone / COLS);
-    ctx.fillStyle = 'rgba(255,0,0,0.25)';
-    ctx.fillRect(col * cellW, row * cellH, cellW, cellH);
-  }
+function label(id, text) {
+  $(id).setAttribute('aria-label', text)
+  $(id).title = text
 }
 
-courtImg.onload = () => drawGrid();
-
-async function loadEntries() {
-  if (!window.currentUser) return;
-  const q = query(collection(db, 'errors'), orderBy('timestamp'));
-  const snap = await getDocs(q);
-  entries = snap.docs
-    .map(doc => ({ id: doc.id, ...doc.data() }))
-    .filter(e => e.uid === window.currentUser.uid && (!sessionPlayer || e.player === sessionPlayer));
-  tableBody.innerHTML = '';
-  entries.forEach(e => {
-    const tr = document.createElement('tr');
-    ['date','match','player','set','errorType','zone'].forEach(k => {
-      const td = document.createElement('td'); td.textContent = e[k]; tr.appendChild(td);
-    });
-    tableBody.appendChild(tr);
-  });
+function element(tag, text, className) {
+  const el = document.createElement(tag)
+  if (text !== undefined) el.textContent = text
+  if (className) el.className = className
+  return el
 }
 
-deleteAllBtn.onclick = async () => {
-  if (!confirm('Are you sure you want to delete ALL records?')) return;
-  const q = query(collection(db, 'errors'));
-  const snap = await getDocs(q);
-  for (const docSnap of snap.docs) {
-    const data = docSnap.data();
-    if (data.uid === window.currentUser?.uid) {
-      await deleteDoc(doc(db, 'errors', docSnap.id));
+function options(id, list, selected) {
+  $(id).replaceChildren(...list.map(([value, name]) => new Option(name, value)))
+  $(id).value = selected
+}
+
+function notice(message, restore) {
+  clearTimeout(toastTimer)
+  $('notice').firstElementChild.textContent = message
+  $('notice').hidden = false
+  $('restore').hidden = !restore
+  $('restore').onclick = () => {
+    $('notice').hidden = true
+    restore()
+  }
+  toastTimer = setTimeout(() => { $('notice').hidden = true }, restore ? 6000 : 3000)
+}
+
+function renderStatus() {
+  const unsaved = storageBlocked || writeFailed
+  $('warning').hidden = !unsaved
+  const status = unsaved ? t('Unsaved', 'Ikke gemt') : offlineReady
+    ? t('Offline ready', 'Klar offline') : t('Keep open', 'Hold åben')
+  $('status').textContent = status
+  $('status').parentElement.title = status
+  $('status').previousElementSibling.innerHTML = icon(offlineReady && !unsaved ? 'ready' : 'clock')
+  $('clear').disabled = storageBlocked
+  $('warning').textContent = t(
+    'Changes are only in memory. Export JSON before closing. Browser storage is unavailable or changed in another tab.',
+    'Ændringer er kun i hukommelsen. Gem JSON før du lukker. Lageret er utilgængeligt eller ændret i en anden fane.')
+}
+
+// Never overwrite unreadable data or a different tab's edits. Keep the current
+// copy available for export, without reading the whole store on each tap.
+window.addEventListener('storage', event => {
+  if (event.key === storageKey || event.key === null) {
+    storageBlocked = true
+    renderStatus()
+  }
+})
+
+function save(next) {
+  data = next
+  $('notice').hidden = true
+  if (!storageBlocked) {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(data))
+      writeFailed = false
+    } catch {
+      writeFailed = true
     }
   }
-  loadEntries();
-  alert('All your records have been deleted.');
-};
+  renderStatus()
+  if (page === 'record') renderRecord()
+  else renderReview()
+}
 
-sessionForm.onsubmit = e => {
-  e.preventDefault();
-  sessionDate   = document.getElementById('sessionDate').value;
-  sessionMatch  = document.getElementById('sessionMatch').value;
-  sessionSet    = document.getElementById('sessionSet').value;
-  currSess.textContent = `${sessionDate} | ${sessionMatch} | ${sessionPlayer} | Set ${sessionSet}`;
-  playerManager.style.display = 'none';
-  sessionForm.style.display = 'none';
-  recSection.style.display = 'flex';
-  drawGrid();
-};
+const currentEntries = () => selectEntries(data.entries, data.session)
+const lastEntry = () => currentEntries().at(-1)
 
-finishBtn.onclick = () => {
-  sessionDate = sessionMatch = sessionPlayer = sessionSet = selZone = null;
-  sessionForm.reset();
-  sessionForm.style.display = 'flex';
-  recSection.style.display = 'none';
-  selZoneSpan.textContent = 'None';
-  addErrorBtn.disabled = true;
-  playerManager.style.display = 'block'
-  loadEntries();
-};
-
-errorForm.onsubmit = async e => {
-  e.preventDefault();
-  if (!sessionDate || selZone === null || !window.currentUser) return alert('You must be logged in and select a court cell.');
+function record(errorType) {
+  const id = crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
   const entry = {
-    uid: window.currentUser.uid,
-    date: sessionDate,
-    match: sessionMatch,
-    player: sessionPlayer,
-    set: sessionSet,
-    errorType: document.getElementById('errorType').value,
-    zone: `R${Math.floor(selZone/COLS)+1}C${selZone%COLS+1}`,
-    timestamp: serverTimestamp()
-  };
-  await addDoc(collection(db, 'errors'), entry);
-  errorForm.reset();
-  selZone = null;
-  selZoneSpan.textContent = 'None';
-  addErrorBtn.disabled = true;
-  drawGrid();
-  loadEntries();
-};
+    id, ...data.session, timestamp: new Date().toISOString(),
+    errorType, shot: null, cell: null, zone: null
+  }
+  save({...data, entries: [...data.entries, entry]})
+  const key = $('keypad').children[errors.indexOf(errorType)]
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    key.animate([{backgroundColor:'#b9f4d8'}, {backgroundColor:'#fff'}], 380)
+  }
+}
 
-document.addEventListener('DOMContentLoaded', () => {
-  const today = new Date().toISOString().split('T')[0];
-  document.getElementById('sessionDate').value = today;
-  loadPlayerProfiles();
-  loadEntries();
-  switchTab('record');
-});
+function updateEntry(id, changes) {
+  save({...data, entries: data.entries.map(e => e.id === id ? {...e, ...changes} : e)})
+}
 
+$('undo').onclick = () => {
+  const entry = lastEntry()
+  if (!entry) return
+  const previous = data
+  save({...data, entries:data.entries.filter(e => e !== entry)})
+  notice(t('Undid ', 'Fortrudt · ') + errorLabel(entry.errorType), () => save(previous))
+}
 
+function tag(cell) {
+  const entry = lastEntry()
+  if (entry) updateEntry(entry.id, {cell, zone:zoneFor(cell, entry.errorType)})
+}
+$('untag').onclick = () => tag(null)
+for (const shot of ['Drop', 'Smash']) {
+  $(shot.toLowerCase()).onclick = () => {
+    const e = lastEntry()
+    if (e?.errorType === 'Net') updateEntry(e.id, {shot:e.shot === shot ? null : shot})
+  }
+}
 
+function setSession(changes) {
+  save({...data, session:{...data.session, ...changes}})
+  renderSession()
+}
 
+function renderSession() {
+  const s = data.session
+  $('playerName').textContent = s.player
+  options('player', [...data.players.map((name,i) => [i,name]),
+    ['rename', t('Rename player…', 'Omdøb spiller…')], ['add', t('Add player…', 'Tilføj spiller…')]
+  ], data.players.indexOf(s.player))
+  $('date').value = s.date
+  $('day').textContent = s.date === localDay()
+    ? t('Today, ', 'I dag, ') + dayText(s.date, false) : dayText(s.date)
+  for (const key of ['match','set']) {
+    $(key).textContent = s[key]
+    $(key+'Minus').disabled = s[key] <= 1
+    $(key+'Plus').disabled = s[key] >= 999
+  }
+}
+
+for (const key of ['match','set']) {
+  for (const [action, step] of [['Minus',-1],['Plus',1]]) {
+    $(key+action).onclick = () => setSession(key === 'match'
+      ? {match:data.session.match + step, set:1} : {set:data.session.set + step})
+  }
+}
+
+$('date').onchange = () => {
+  if ($('date').validity.valid && $('date').value !== data.session.date) {
+    setSession({date:$('date').value, match:1, set:1})
+  } else renderSession()
+}
+$('date').onclick = () => $('date').showPicker?.()
+
+let renaming
+function playerDialog(rename) {
+  renaming = rename
+  $('profileTitle').textContent = rename ? t('Rename player', 'Omdøb spiller') : t('Add player', 'Tilføj spiller')
+  $('name').value = rename ? data.session.player : ''
+  $('name').setCustomValidity('')
+  $('profileHelp').textContent = rename
+    ? t('This changes the name on past errors too.', 'Navnet ændres også på tidligere fejl.')
+    : t('Use a first name or nickname.', 'Brug et fornavn eller kaldenavn.')
+  $('profile').showModal()
+  $('name').focus()
+  $('name').select()
+}
+
+$('player').onchange = event => {
+  const value = event.target.value
+  if (value === 'rename' || value === 'add') {
+    event.target.value = data.players.indexOf(data.session.player)
+    playerDialog(value === 'rename')
+  } else setSession({player:data.players[value]})
+}
+$('addPlayer').onclick = () => playerDialog(false)
+$('name').oninput = () => $('name').setCustomValidity('')
+$('profileForm').onsubmit = event => {
+  event.preventDefault()
+  const player = $('name').value.trim()
+  const old = data.session.player
+  if (!validName(player) || data.players.some(p => (!renaming || p !== old) && p.toLowerCase() === player.toLowerCase())) {
+    $('name').setCustomValidity(t('Enter a unique player name.', 'Angiv et unikt spillernavn.'))
+    $('name').reportValidity()
+    return
+  }
+  const players = renaming ? data.players.map(p => p === old ? player : p) : [...data.players, player]
+  const entries = renaming ? data.entries.map(e => e.player === old ? {...e, player} : e) : data.entries
+  $('profile').close()
+  save({...data, players, entries, session:{...data.session, player}})
+  renderSession()
+}
+
+function buildCourt(id) {
+  const grid = $(id)
+  const buttons = cells.map(cell => {
+    const el = element(id === 'court' ? 'button' : 'span')
+    if (id === 'court') el.onclick = () => tag(cell)
+    el.dataset.cell = cell
+    return el
+  })
+  grid.replaceChildren(...buttons, element('div', undefined, 'lines'), element('div', undefined, 'net-line'))
+}
+
+const symbols = ['net','back','side','wide','drop','smash','serve','other']
+function buildKeys() {
+  $('keypad').replaceChildren(...errors.map((type,i) => {
+    const button = element('button')
+    button.className = symbols[i]
+    button.innerHTML = `<i>${icon(symbols[i], 28)}</i><span>${errorLabel(type)}</span><strong></strong>`
+    button.onclick = () => record(type)
+    return button
+  }))
+}
+
+function renderRecord() {
+  const entries = currentEntries()
+  const last = entries.at(-1)
+  const {counts, ranking} = analyse(entries)
+  $('total').textContent = entries.length
+  $('unit').textContent = t(entries.length === 1 ? 'error' : 'errors', 'fejl')
+  $('leaders').textContent = ranking.slice(0,3).map(r => errorLabel(r.type) + '\u00a0' + r.count).join(' · ')
+    || t('Tap an error below to start', 'Tryk på en fejl for at starte')
+  $('undo').disabled = !last
+  for (const [i,type] of errors.entries()) {
+    $('keypad').children[i].lastElementChild.textContent = counts[type]
+  }
+  $('last').textContent = last
+    ? t('Last', 'Sidst') + ' · ' + errorLabel(last.errorType) + ' · ' + timeText(last)
+    : t('No errors recorded yet', 'Ingen fejl registreret endnu')
+  $('shots').hidden = last?.errorType !== 'Net'
+  for (const shot of ['Drop','Smash']) {
+    $(shot.toLowerCase()).setAttribute('aria-pressed', last?.shot === shot)
+    label(shot.toLowerCase(), t('Net on a ', 'Net på ') + shot)
+  }
+  $('zone').textContent = last?.cell ? zoneText(last.cell, last.errorType)
+    : t('No zone selected', 'Ingen zone valgt')
+  $('untag').hidden = !last?.cell
+  for (const el of $('court').querySelectorAll('button')) {
+    const {cell} = el.dataset
+    el.disabled = !last
+    el.title = zoneText(cell, last?.errorType || '')
+    el.setAttribute('aria-label', el.title)
+    el.setAttribute('aria-pressed', last?.cell === cell)
+    el.textContent = last?.cell === cell ? '✓' : '+'
+  }
+}
+
+// The first row in the ranking picks exactly one cue and one drill.
+function advice(type) {
+  const rules = {
+    'Net on drops': [
+      t('Give your drops more room over the net.', 'Giv dine drop mere højde over nettet.'),
+      t('Hit 10 gentle drops. Aim a racket head above the tape.', 'Slå 10 bløde drop. Sigt et ketsjerhoved over netkanten.')
+    ],
+    'Net on smashes': [
+      t('Aim a little higher on the smash.', 'Sigt lidt højere på dit smash.'),
+      t('Smash at half speed 10 times. Aim beyond the short service line.', 'Slå 10 smash med halv kraft. Sigt bag den korte servelinje.')
+    ],
+    'Net': [
+      t('Aim a racket head above the tape.', 'Sigt et ketsjerhoved over netkanten.'),
+      t('Play 10 soft shots over the net. Count how many clear the tape.', 'Spil 10 bløde slag over nettet. Tæl hvor mange der går over.')
+    ],
+    'Out–Back': [
+      t('Aim a step inside the back line.', 'Sigt et skridt inden for baglinjen.'),
+      t('Hit 10 clears to a target one step short of the back line.', 'Slå 10 clears mod et mål et skridt foran baglinjen.')
+    ],
+    'Out–Side': [
+      t('Leave a racket length inside the sideline.', 'Hold en ketsjerlængde til sidelinjen.'),
+      t('Play five straight shots down each side, aiming inside the line.', 'Spil fem lige slag langs hver side inden for linjen.')
+    ],
+    'Out–Wide': [
+      t('Aim closer to the middle on cross-court shots.', 'Sigt tættere på midten ved krydsslag.'),
+      t('Play 10 diagonal shots into a box well inside the sideline.', 'Spil 10 krydsslag mod et felt et stykke inde på banen.')
+    ],
+    'Missed Drop': [
+      t('Reach high and soften your grip on the drop.', 'Ræk højt og slap af i grebet på droppet.'),
+      t('Alternate a clear and a drop five times from the same spot.', 'Skift mellem clear og drop fem gange fra samme sted.')
+    ],
+    'Missed Smash': [
+      t('Meet the shuttle just in front of you.', 'Ram bolden lidt foran kroppen.'),
+      t('Hit 10 half-speed smashes towards the middle of the court.', 'Slå 10 smash med halv kraft mod midten af banen.')
+    ],
+    'Serve Fault': [
+      t('Pause and settle your feet before serving.', 'Stå stille et øjeblik inden serven.'),
+      t('Serve five times from each side to the same target.', 'Serv fem gange fra hver side mod samme mål.')
+    ],
+    'Other': [
+      t('Return to the middle after each shot.', 'Søg tilbage mod midten efter hvert slag.'),
+      t('Shadow six corners twice, returning to the middle each time.', 'Lav to runder til seks hjørner. Gå tilbage til midten hver gang.')
+    ]
+  }
+  return rules[type]
+}
+
+let filter = {}
+let logLimit = 30
+function preset(name) {
+  const {date, match, set} = data.session
+  const player = filter.player
+  filter = {player}
+  if (name !== 'all') Object.assign(filter, {from:date, to:date, match})
+  if (name === 'current') filter.set = set
+  logLimit = 30
+  renderReview()
+}
+for (const name of ['current','whole','all']) $(name).onclick = () => preset(name)
+$('showAll').onclick = () => preset('all')
+
+function showFilters(open) {
+  $('filters').setAttribute('aria-expanded', open)
+  $('details').hidden = !open
+}
+$('filters').onclick = () => showFilters($('details').hidden)
+$('filterPlayer').onchange = e => {
+  filter.player = e.target.value
+  logLimit = 30
+  renderReview()
+}
+for (const id of ['from','to','filterMatch','filterSet']) {
+  $(id).onchange = () => {
+    filter = {player:filter.player, from:$('from').value, to:$('to').value,
+      match:Number($('filterMatch').value), set:Number($('filterSet').value)}
+    logLimit = 30
+    renderReview()
+  }
+}
+
+function renderReview() {
+  const s = data.session
+  const all = t('All', 'Alle')
+  const history = page === 'history'
+  $('history').hidden = !history
+  $('insights').hidden = history
+  $('reviewTitle').textContent = history ? t('History','Historik') : t('Insights','Indsigt')
+  const players = data.players.map(p => [p,p])
+  options('filterPlayer', [['',t('All players','Alle spillere')], ...players], filter.player)
+  const {from, to, match, set} = filter
+  const thisMatch = match === s.match && from === s.date && to === s.date
+  $('current').setAttribute('aria-pressed', thisMatch && set === s.set)
+  $('whole').setAttribute('aria-pressed', thisMatch && !set)
+  $('all').setAttribute('aria-pressed', !from && !to && !match && !set)
+  $('showAll').hidden = !from && !to && !match && !set
+  for (const [field,id] of [['match','filterMatch'],['set','filterSet']]) {
+    const numbers = new Set([s[field], ...data.entries.map(e => e[field])])
+    if (filter[field]) numbers.add(filter[field])
+    options(id, [['',all], ...[...numbers].sort((a,b) => a-b).map(n => [n,n])], filter[field] || '')
+  }
+  $('from').value = from || ''
+  $('to').value = to || ''
+  const entries = selectEntries(data.entries, filter)
+  const range = from && from === to ? dayText(from)
+    : [from && t('From ', 'Fra ') + dayText(from), to && t('To ', 'Til ') + dayText(to)].filter(Boolean).join(' · ')
+  $('scope').textContent = from && to && from > to
+    ? t('Choose an end date on or after the start date.', 'Slutdatoen skal ligge på eller efter startdatoen.')
+    : [range, match && t('Match ', 'Kamp ') + match, set && t('Set ', 'Sæt ') + set, errorCount(entries.length)]
+      .filter(Boolean).join(' · ')
+  if (history) renderLog(entries)
+  else renderInsights(entries)
+}
+
+function renderInsights(entries) {
+  const {ranking, drops, smashes, heat, tagged} = analyse(entries)
+  const top = ranking[0]
+  const coach = $('coaching')
+  coach.replaceChildren()
+  $('ranking').replaceChildren()
+  if (top) {
+    const [cue, drill] = advice(coachingPattern({ranking, drops, smashes}))
+    const head = element('div', undefined, 'eyebrow')
+    head.innerHTML = icon('target') + t('Next set', 'Næste sæt') + ' · ' + errorLabel(top.type)
+      + ' ' + top.count + '/' + entries.length + ' (' + top.percent + '%)'
+    coach.append(head, element('h3', cue), element('strong', t('Practice drill', 'Øvelse')), element('p', drill))
+    for (const r of ranking) {
+      const row = element('div', undefined, 'rank')
+      const bar = element('div', undefined, 'bar')
+      bar.append(element('div'))
+      bar.firstChild.style.width = (100 * r.count / entries.length) + '%'
+      row.append(element('strong', errorLabel(r.type)), element('b', r.count), element('span', r.percent + '%'), bar)
+      if (r.type === 'Net' && (drops || smashes)) {
+        const notes = [drops && drops + t(' on drops',' på drop'), smashes && smashes + t(' on smashes',' på smash')]
+        row.append(element('small', notes.filter(Boolean).join(' · ')))
+      }
+      $('ranking').append(row)
+    }
+  } else {
+    coach.append(element('h3', t('No errors in this view', 'Ingen fejl i denne visning')),
+      element('p', t('Record an error or change the filters to see a coaching cue.', 'Registrér en fejl eller skift filtre for at få et råd.')))
+    $('ranking').append(element('p', t('The most frequent error will appear first.', 'Den hyppigste fejl vises først.')))
+  }
+
+  $('coverage').textContent = t(`${tagged} of ${entries.length} errors tagged`, `${tagged} af ${entries.length} fejl med placering`)
+  const max = Math.max(...Object.values(heat))
+  for (const el of $('heat').querySelectorAll('span')) {
+    const {cell} = el.dataset
+    const n = heat[cell]
+    el.dataset.level = n ? Math.ceil(n / max * 4) : 0
+    el.textContent = n || ''
+    el.title = cell + ' · ' + errorCount(n)
+    el.setAttribute('aria-label', el.title)
+  }
+  $('legend').innerHTML = t('Fewer','Færre') + '<i></i><i></i><i></i><i></i>' + t('More','Flere')
+  renderTrends(entries, ranking.slice(0,3))
+}
+
+function renderTrends(entries, leaders) {
+  const trends = $('trends')
+  trends.replaceChildren()
+  if (!entries.length) {
+    trends.textContent = t('No matches in this view.', 'Ingen kampe i denne visning.')
+    return
+  }
+  const header = element('div', undefined, 'trend names')
+  header.append(element('span', t('Match','Kamp')), ...leaders.map(r => element('span', errorLabel(r.type))))
+  trends.append(header)
+  const groups = byMatch(entries)
+  const type = leaders[0].type
+  let timesTop = 0
+  for (const group of groups) {
+    const {counts, ranking} = analyse(group.entries)
+    if (counts[type] === ranking[0].count) timesTop++
+    const row = element('div', undefined, 'trend')
+    const name = element('strong', dayText(group.date) + ' · ' + t('Match ', 'Kamp ') + group.match
+      + ' · ' + errorCount(group.entries.length))
+    if (!filter.player) name.prepend(group.player + ' · ')
+    row.append(name, ...leaders.map(({type}) => element('b', counts[type])))
+    const sets = element('div', undefined, 'sets')
+    for (const [num, items] of [...group.sets].sort(([a],[b]) => a-b)) {
+      const details = analyse(items).ranking.map(r => errorLabel(r.type) + ' ' + r.count).join(' · ')
+      sets.append(element('div', t('Set ','Sæt ') + num + ' (' + items.length + ') · ' + details))
+    }
+    row.append(sets)
+    trends.append(row)
+  }
+  if (filter.player && groups.length > 1) {
+    const lead = errorLabel(type)
+    trends.prepend(element('p', t(
+      `${lead} was the most frequent error in ${timesTop} of ${groups.length} matches, including ties.`,
+      `${lead} var den hyppigste fejl i ${timesTop} af ${groups.length} kampe, inklusive delt førsteplads.`
+    )))
+  }
+  trends.style.setProperty('--types', leaders.length)
+}
+
+function actionButton(symbol, title, action) {
+  const button = element('button')
+  button.title = title
+  button.setAttribute('aria-label', title)
+  button.innerHTML = icon(symbol)
+  button.onclick = action
+  return button
+}
+
+function renderLog(entries) {
+  const log = $('log')
+  log.replaceChildren()
+  if (!entries.length) log.textContent = t('No errors in this view.', 'Ingen fejl i denne visning.')
+  $('more').hidden = logLimit >= entries.length
+  $('exportView').disabled = !entries.length
+  for (const e of entries.slice(-logLimit).reverse()) {
+    const row = element('div', undefined, 'entry')
+    const details = element('div')
+    const title = [errorLabel(e.errorType), e.shot, e.player].filter(Boolean).join(' · ')
+    const time = dayText(e.date) + ' · ' + timeText(e) + ' · ' + sessionText(e)
+    details.append(element('strong', title), element('div', time))
+    if (e.cell) details.append(element('div', zoneText(e.cell, e.errorType)))
+    row.append(details, actionButton('edit', t('Edit ', 'Ret ') + title, () => edit(e)),
+      actionButton('trash', t('Delete ', 'Slet ') + title, () => {
+        if (confirm(t('Delete this error?', 'Slet denne fejl?') + '\n' + title + '\n' + time)) {
+          save({...data, entries:data.entries.filter(item => item.id !== e.id)})
+        }
+      }))
+    log.append(row)
+  }
+}
+$('more').onclick = () => { logLimit += 30; renderReview() }
+
+function edit(entry) {
+  $('editDate').value = entry.date
+  $('editMatch').value = entry.match
+  $('editSet').value = entry.set
+  options('editPlayer', data.players.map(p => [p,p]), entry.player)
+  options('editType', errors.map(type => [type, errorLabel(type)]), entry.errorType)
+  const none = ['', t('None','Ingen')]
+  options('editShot', [none, ['Drop','Drop'], ['Smash','Smash']], entry.shot || '')
+  function refreshFields() {
+    const type = $('editType').value
+    $('editShot').parentElement.hidden = type !== 'Net'
+    const cell = $('editCell').value
+    options('editCell', [none, ...cells.map(c => [c, zoneText(c, type)])], cell)
+  }
+  $('editType').onchange = refreshFields
+  refreshFields()
+  $('editCell').value = entry.cell || ''
+  $('editor').showModal()
+  $('editForm').onsubmit = event => {
+    event.preventDefault()
+    const errorType = $('editType').value
+    const cell = $('editCell').value || null
+    updateEntry(entry.id, {
+      player:$('editPlayer').value, date:$('editDate').value,
+      match:Number($('editMatch').value), set:Number($('editSet').value), errorType,
+      shot:errorType === 'Net' ? $('editShot').value || null : null, cell, zone:zoneFor(cell,errorType)
+    })
+    $('editor').close()
+    if (!storageBlocked && !writeFailed) notice(t('Changes saved', 'Ændringer gemt'))
+  }
+}
+
+function download(format, entries) {
+  const json = format === 'json'
+  const blob = new Blob([json ? JSON.stringify(data, null, 2) : csv(entries)],
+    {type:json ? 'application/json' : 'text/csv;charset=utf-8'})
+  const link = element('a')
+  link.download = `shuttlelog-${localDay()}.${format}`
+  link.href = URL.createObjectURL(blob)
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+}
+$('backup').onclick = () => $('transfer').showModal()
+$('json').onclick = () => download('json')
+$('csv').onclick = () => download('csv', data.entries)
+$('exportView').onclick = () => download('csv', selectEntries(data.entries, filter))
+$('import').onclick = () => $('file').click()
+$('file').onchange = async () => {
+  const file = $('file').files[0]
+  if (!file) return
+  $('file').value = ''
+  try {
+    const backup = readData(await file.text())
+    const merged = mergeData(data, backup)
+    const added = merged.entries.length - data.entries.length
+    if (!confirm(t(`Import ${added} new errors? Existing errors will be kept.`,
+      `Tilføj ${added} nye fejl? Eksisterende fejl bevares.`))) return
+    $('transfer').close()
+    filter = {player:merged.session.player}
+    save(merged)
+    notice(t('Imported ', 'Indlæst · ') + errorCount(added))
+  } catch (error) {
+    alert(error.message === 'Conflict'
+      ? t('An error with the same ID has different details. Nothing imported.', 'En fejl med samme ID er ændret. Intet indlæst.')
+      : t('Choose a valid ShuttleLog JSON backup. Nothing imported.', 'Vælg en gyldig ShuttleLog JSON-fil. Intet indlæst.'))
+  }
+}
+$('clear').onclick = () => {
+  if (!confirm(t('Delete all players and errors from this browser? Export JSON first to keep a copy.',
+    'Slet alle spillere og fejl i denne browser? Gem først JSON for at beholde en kopi.'))) return
+  $('transfer').close()
+  filter = {player:'Player 1'}
+  save(emptyData())
+}
+for (const button of document.querySelectorAll('.close')) {
+  button.onclick = () => button.closest('dialog').close()
+}
+
+function navigate(next) {
+  page = next
+  for (const button of document.querySelectorAll('nav button')) {
+    if (button.dataset.page === page) button.setAttribute('aria-current','page')
+    else button.removeAttribute('aria-current')
+  }
+  $('record').hidden = page !== 'record'
+  $('review').hidden = page === 'record'
+  if (page === 'record') {
+    renderSession()
+    renderRecord()
+  } else {
+    filter = {player:data.session.player}
+    showFilters(false)
+    preset(page === 'insights' ? 'current' : 'all')
+  }
+  window.scrollTo(0,0)
+}
+
+function translate() {
+  document.documentElement.lang = language
+  for (const el of document.querySelectorAll('[data-da]')) {
+    el.dataset.en ??= el.textContent
+    el.textContent = t(el.dataset.en, el.dataset.da)
+  }
+  for (const code of ['da','en']) $(code).setAttribute('aria-pressed', language === code)
+  for (const button of document.querySelectorAll('.close')) button.setAttribute('aria-label', t('Close','Luk'))
+  label('player', t('Switch or rename player','Skift eller omdøb spiller'))
+  label('date', t('Match date','Kampdato'))
+  label('addPlayer', t('Add player','Tilføj spiller'))
+  label('filterPlayer', t('Filter by player','Filtrér efter spiller'))
+  label('matchMinus', t('Previous match','Forrige kamp'))
+  label('matchPlus', t('Next match','Næste kamp'))
+  label('setMinus', t('Previous set','Forrige sæt'))
+  label('setPlus', t('Next set','Næste sæt'))
+  renderStatus()
+  buildKeys()
+  renderSession()
+  if (page === 'record') renderRecord()
+  else renderReview()
+}
+
+for (const code of ['en','da']) {
+  $(code).onclick = () => {
+    language = code
+    try { localStorage.setItem('shuttlelog.language', code) } catch { /* session only */ }
+    translate()
+  }
+}
+for (const el of document.querySelectorAll('[data-icon]')) el.innerHTML = icon(el.dataset.icon)
+for (const button of document.querySelectorAll('nav button')) button.onclick = () => navigate(button.dataset.page)
+buildCourt('court')
+buildCourt('heat')
+translate()
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => {
+    offlineReady = true
+    renderStatus()
+  }).catch(() => renderStatus())
+}
