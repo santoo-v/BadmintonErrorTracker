@@ -1,6 +1,6 @@
 import {
   errors, shots, zones, missedServe, isReturn, outcomeFor, localDay, emptyData, selectEntries, analyse, coachingPattern,
-  byMatch, validName, readData, mergeData, csv, opponentFor, setOpponent, namedEntries, saveNote, setKey
+  byMatch, validName, readData, mergeData, csv, opponentFor, setOpponent, namedEntries, saveNote, setKey, repeatedPatterns
 } from './tracker.mjs'
 import { icon } from './icons.mjs'
 
@@ -561,15 +561,15 @@ function renderReview() {
   else renderInsights(entries)
 }
 
+const shotPlurals = {Clear:'clears', Drop:'drops', Smash:'smashes'}
 function shotBreakdown(counts, total) {
-  const names = {Clear:'clears', Drop:'drops', Smash:'smashes'}
   const parts = []
   let unknown = total
   for (const shot of shots) {
     const n = counts[shot]
     if (!n) continue
     const name = shot.toLowerCase()
-    parts.push(n + ' ' + t(n === 1 ? name : names[shot], name))
+    parts.push(n + ' ' + t(n === 1 ? name : shotPlurals[shot], name))
     unknown -= n
   }
   if (!parts.length) return ''
@@ -577,8 +577,42 @@ function shotBreakdown(counts, total) {
   return parts.join(' · ')
 }
 
+function patternText({type,count}, pair) {
+  const n = pair.entries.length
+  const place = zoneText(pair.zone).toLowerCase()
+  const shots = shotPlurals[pair.shot]
+  const da = pair.shot.toLowerCase()
+  return isReturn(type)
+    ? t(`${n} of ${count} misses came on ${shots} that landed ${place}.`,
+      `${n} af ${count} missede returer var på ${da}, der landede ${place}.`)
+    : t(`${n} of ${count} were ${shots} played from ${place}.`,
+      `${n} af ${count} var ${da} slået fra ${place}.`)
+}
+
+function patternCoverage(pattern, total) {
+  return t(`Shot and zone recorded for ${pattern.tagged} of ${total}.`,
+    `Slag og zone registreret for ${pattern.tagged} af ${total}.`)
+}
+
+function patternDetails(rank, pattern) {
+  const details = element('details', undefined, 'pattern-details')
+  details.append(element('summary', t('Repeated shots and zones', 'Gentagne slag og zoner')),
+    element('p', patternCoverage(pattern, rank.count)))
+  for (const pair of pattern.repeats) {
+    details.append(element('b', patternText(rank,pair)))
+    for (const match of byMatch(pair.entries)) {
+      const sets = [...match.sets].sort(([a],[b]) => a-b)
+        .map(([n,items]) => t('Set ', 'Sæt ') + n + ' × ' + items.length)
+      details.append(element('p', [dayText(match.date), t('Match ', 'Kamp ') + match.match,
+        versus(match.opponent), ...sets].filter(Boolean).join(' · ')))
+    }
+  }
+  return details
+}
+
 function renderInsights(entries) {
   const stats = analyse(entries)
+  const patterns = filter.player ? repeatedPatterns(entries) : new Map()
   const {ranking, shotsByType, returns} = stats
   const played = entries.length - returns
   $('split').textContent = returns
@@ -589,9 +623,15 @@ function renderInsights(entries) {
   $('ranking').replaceChildren()
   if (top) {
     const [cue, drill] = advice(coachingPattern({ranking, shotsByType}))
+    const pattern = patterns.get(top.type)
+    const pair = pattern?.repeats[0]
+    // Include untagged errors in the denominator. Ties and smaller repeats
+    // are still available in the breakdown under each category.
+    const lead = pair && pair.entries.length > top.count / 2
     const head = element('div', undefined, 'eyebrow')
     const early = entries.length < 8
-    const heading = early ? t('Early indication', 'Tidligt tegn') : t('Next set', 'Næste sæt')
+    const heading = early ? t('Early indication', 'Tidligt tegn')
+      : lead ? t('Repeated pattern', 'Gentaget mønster') : t('Next set', 'Næste sæt')
     head.innerHTML = icon('target') + heading + ' · ' + errorLabel(top.type)
       + ' ' + top.count + '/' + entries.length + ' (' + top.percent + '%)'
     coach.append(head)
@@ -599,7 +639,20 @@ function renderInsights(entries) {
       'Too few errors to be sure of a pattern. One idea to try for now.',
       'Der er for få fejl til at se et sikkert mønster. Her er en idé, I kan prøve.'
     ), 'caution'))
-    coach.append(element('h3', cue), element('strong', t('Practice drill', 'Øvelse')), element('p', drill))
+    let adviceBox = coach
+    if (lead) {
+      const headline = element('h3', patternText(top, pair))
+      headline.id = 'repeatedPattern'
+      const matches = byMatch(pair.entries)
+      const sets = matches.reduce((count,m) => count + m.sets.size, 0)
+      const spread = sets > 1 ? t(` Seen in ${sets} sets`, ` Set i ${sets} sæt`)
+        + (matches.length > 1 ? t(` across ${matches.length} matches.`, ` i ${matches.length} kampe.`) : '.') : ''
+      coach.append(headline,element('p',patternCoverage(pattern,top.count) + spread))
+      adviceBox = element('details')
+      adviceBox.append(element('summary', t('General cue and drill', 'Generelt råd og øvelse')))
+      coach.append(adviceBox)
+    }
+    adviceBox.append(element('h3', cue), element('strong', t('Practice drill', 'Øvelse')), element('p', drill))
     for (const r of ranking) {
       const row = element('div', undefined, 'rank')
       const bar = element('div', undefined, 'bar')
@@ -608,6 +661,7 @@ function renderInsights(entries) {
       row.append(element('strong', errorLabel(r.type)), element('b', r.count), element('span', r.percent + '%'), bar)
       const breakdown = shotBreakdown(shotsByType[r.type], r.count)
       if (breakdown) row.append(element('small', (isReturn(r.type) ? t('Incoming · ', 'Modtaget · ') : '') + breakdown))
+      if (patterns.has(r.type)) row.append(patternDetails(r,patterns.get(r.type)))
       $('ranking').append(row)
     }
   } else {

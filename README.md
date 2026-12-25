@@ -8,6 +8,14 @@ A courtside web app for parents and coaches. Tap once when a player makes a mist
 
 These phone previews use invented practice data.
 
+## Insights preview on parents-v1
+
+[See the repeated-clear example](docs/pattern.png). The public site has the four buttons and set notes. This branch also groups errors by shot and zone. Run `node preview.cjs` on this branch to try it locally.
+
+With one player selected, expand **Repeated shots and zones** under an error to see combinations recorded at least twice and their match and set counts. Each combination must come from the same entry. For a missed return the app pairs the incoming shot with the landing zone. For the player's own shot it uses the shot type and position at contact. Older estimated cells are excluded.
+
+When a repeat accounts for more than half of the leading error category, Insights shows it first. Untagged errors still count in the denominator. The general cue and drill remain available below. For example, four of six swings without contact involved clears to the back left. This tells a coach where to look. It leaves the reason open. No extra tap, new coaching rule or external service is involved. See [the practice questions and references](PRODUCT_DIRECTION.md#from-a-repeat-to-a-coaching-question).
+
 ## Get ready on an iPhone
 
 1. Open [ShuttleLog](https://santoo-v.github.io/BadmintonErrorTracker/) while online. Check for **Our shot** and **Missed return** with two buttons each. If you still see six buttons, let the update download, close all open copies and reopen the same app while online. Keep your site data.
@@ -154,7 +162,8 @@ node tests/browser.cjs
 
 | Check | Result |
 | --- | --- |
-| Data tests, Node 24 | 15 passed, including all 32 legacy cells, eight origin totals, independent shot counts, validation, date boundaries, grouping, CSV and merge behaviour |
+| Data tests, Node 24 | 17 passed, including all 32 legacy cells, eight origin totals, independent shot counts, validation, date boundaries, grouping, CSV and merge behaviour |
+| Repeated patterns | Checked missing and estimated tags, tied frequencies, opposite corners, separate players, opponent filters and match and set counts |
 | Set notes | Saved with no errors, edited multiline reminders, changed sets and players, filtered notes by opponent, cancelled and confirmed removal, restored JSON and checked CSV excludes notes |
 | Offline Edge and WebKit, simulated touch at 390 × 844 | First tap saved immediately. Recorded 24 mistakes across all four types, undid an extra tap and restored it |
 | Opponents | Added a nickname after the first error, corrected it across sets and checked filtering, CSV, conflicting names, offline v2 upgrade and removal |

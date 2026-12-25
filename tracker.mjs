@@ -113,6 +113,37 @@ export function selectEntries(entries, {player, date, match, set, from, to, oppo
     && (!set || set === e.set) && (!from || e.date >= from) && (!to || e.date <= to))
 }
 
+const category = type => type.startsWith('Out–') ? 'Out' : type
+
+// Count only combinations observed on the very same error. A migrated cell
+// estimates the old court location and cannot establish a player's position.
+// Run on a filtered selection at review time, never in the recording path.
+export function repeatedPatterns(entries) {
+  const patterns = new Map()
+  for (const e of entries) {
+    if (e.player !== entries[0].player) return new Map()
+    const type = category(e.errorType)
+    if (!errors.includes(type) || e.cell) continue
+    const incoming = isReturn(type)
+    const shot = incoming ? e.incomingShot : e.shot
+    const zone = incoming ? e.landingZone : e.zone
+    if (!shot || !zone) continue
+    if (!patterns.has(type)) patterns.set(type,{tagged:0, pairs:new Map()})
+    const group = patterns.get(type)
+    group.tagged++
+    const key = JSON.stringify([shot,zone])
+    if (!group.pairs.has(key)) group.pairs.set(key,{shot,zone,entries:[]})
+    group.pairs.get(key).entries.push(e)
+  }
+  const result = new Map()
+  for (const [type,{tagged,pairs}] of patterns) {
+    const repeats = [...pairs.values()].filter(pair => pair.entries.length >= 2)
+      .sort((a,b) => b.entries.length - a.entries.length)
+    if (repeats.length) result.set(type,{tagged,repeats})
+  }
+  return result
+}
+
 export function analyse(entries) {
   const counts = Object.fromEntries(rankedTypes.map(type => [type, 0]))
   const heat = Object.fromEntries(zones.map(zone => [zone, 0]))
@@ -120,7 +151,7 @@ export function analyse(entries) {
   const shotsByType = Object.fromEntries(rankedTypes.map(type => [type, {Clear:0, Drop:0, Smash:0}]))
   let tagged = 0, mapped = 0, returns = 0, located = 0
   for (const e of entries) {
-    const type = e.errorType.startsWith('Out–') ? 'Out' : e.errorType
+    const type = category(e.errorType)
     counts[type]++
     if (isReturn(type)) {
       returns++

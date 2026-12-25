@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   errors, zones, outcomeFor, zoneFromCell, localDay, emptyData, selectEntries, analyse,
-  coachingPattern, byMatch, validName, readData, mergeData, csv, setOpponent, opponentFor, namedEntries, saveNote
+  coachingPattern, byMatch, validName, readData, mergeData, csv, setOpponent, opponentFor, namedEntries, saveNote, repeatedPatterns
 } from '../tracker.mjs'
 
 const sample = () => {
@@ -158,6 +158,36 @@ test('four live buttons and both historical serve types keep their own counts an
   assert.throws(() => bad(3,{incomingShot:'Smash'}))
   assert.throws(() => bad(1,{incomingShot:'Smash'}))
   assert.throws(() => bad(1,{landingZone:'Front left'}))
+})
+
+test('patterns use jointly tagged misses, preserve coverage and match evidence and keep players separate', () => {
+  const type = 'Swung and missed'
+  const miss = {...sample().session,errorType:type,incomingShot:'Clear',landingZone:'Back left'}
+  const entries = [
+    miss, {...miss,set:2}, {...miss,match:2}, {...miss,match:2}, {...miss,landingZone:'Back right'},
+    {...miss,incomingShot:null}, {...miss,errorType:"Couldn't reach"}, {...miss,errorType:'Out',shot:'Clear',zone:'Back left'}
+  ]
+  const result = repeatedPatterns(entries)
+  assert.equal(result.size,1)
+  const {tagged,repeats} = result.get(type)
+  assert.equal(analyse(entries).counts[type],6)
+  assert.equal(tagged,5)
+  assert.equal(repeats.length,1)
+  assert.deepEqual(repeats[0],{shot:'Clear',zone:'Back left',entries:entries.slice(0,4)})
+  assert.deepEqual(byMatch(repeats[0].entries).map(m => m.sets.size),[2,1])
+  assert.equal(repeatedPatterns(selectEntries(entries,{match:2})).get(type).repeats[0].entries.length,2)
+  assert.equal(repeatedPatterns([...entries,{...miss,player:'Another'}]).size,0)
+})
+
+test('patterns never pair tags from different taps or estimates, and preserve tied repeats', () => {
+  const a = {errorType:'Net',shot:'Drop',zone:'Back right'}
+  const b = {errorType:'Net',shot:'Smash',zone:'Front left'}
+  assert.equal(repeatedPatterns([]).size,0)
+  assert.equal(repeatedPatterns([a,{...a,cell:'R1C4'},{...a,shot:null},{...a,zone:null}]).size,0)
+  const group = repeatedPatterns([a,a,b,b]).get('Net')
+  assert.equal(group.tagged,4)
+  assert.deepEqual(group.repeats.map(row=>[row.shot,row.zone,row.entries.length]),
+    [['Drop','Back right',2],['Smash','Front left',2]])
 })
 
 test('history separates same-number matches by day and player, then breaks them down by set', () => {

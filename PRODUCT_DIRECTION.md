@@ -43,6 +43,27 @@ The two maps have different meanings. **Played from** marks the player's positio
 
 Use the optional opponent once per match to compare repeat meetings. Ask whether a pattern persists against several players or mainly appears against one. Review the counts behind the cue. A return success rate needs successful returns too, so count those separately during a practice drill.
 
+## From a repeat to a coaching question
+
+Suppose a parent logs six swings without contact. Four are incoming clears that land back left, one is a clear that lands back right and one has no detail. The most useful fact is **four of the six misses were on clears to the back left**. Five entries have both tags. Adding up separate shot and zone totals cannot tell us which details belong together.
+
+The preview uses the same calculation for any recorded shot and zone. It counts only matching tags on the same error, separates incoming shots from the player's own strokes and shows the sets behind each repeat. A coach can look for a pattern over several opponents without asking for more live inputs.
+
+### What to check with the player
+
+Back left is the backhand side for a right-handed player. A player can also go around the head to play a forehand there. The landing zone tells us neither the attempted stroke nor when the player arrived. Ask “Were you still moving as you swung?” If the question keeps coming up, try the same feed five times with the player in position, then five times starting from their usual base. Compare clean contacts. A difference gives the coach a reason to watch movement and preparation. Misses in both conditions give them a reason to watch the contact point. These are checks to try in practice.
+
+If naming the backhand side would change a coach's decision, ask about racket hand once per player and allow an unknown value. Leave judgements about timing, grip and footwork to the player and coach. Errors alone cannot tell us how often the player successfully returned a clear to that corner.
+
+### Playing back to the opponent
+
+Use the set note for “Look for open space when you have time.” A straight shot can move the opponent, and a cross-court shot can leave the player exposed. A rally may continue after a placement choice. Counting every shot at the opponent as an error would change the meaning of the tally. In a practice review, ask whether space was open, the player had time to use it and the opponent could reply without moving. Only consider a separate tactical observation if the parent and coach agree on what to record.
+
+### Coaching references
+
+- The [BWF Level 1 Coaches' Manual on movement](https://badminton.lv/faili/bwf_coach_education_coaches_manual_l1-2nd-edition-midres.pdf#page=89) offers ways to practise moving to the rear corners. Its [singles tactics section](https://badminton.lv/faili/bwf_coach_education_coaches_manual_l1-2nd-edition-midres.pdf#page=171) explains how placement choices affect recovery.
+- [ShuttleSet](https://github.com/wywyWang/CoachAI-Projects/blob/main/ShuttleSet/README.md) is a useful reference for stroke records. It distinguishes shot, landing point, player locations and backhand use. The [research paper](https://arxiv.org/abs/2306.04948) describes expert annotations from elite matches. We cannot infer those extra fields or diagnose a child's technique from an error log.
+
 ## A chess-style database of observations
 
 A history of individual events gives us a practical starting point for the “Lichess for badminton” idea. Each observation can be revisited, mapped to a square, corrected and used by new analyses years later. V1 already keeps a versioned, portable list of events with IDs. Keep this data as the source for summaries. A server can wait until there is a specific sharing need.
