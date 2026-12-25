@@ -62,6 +62,7 @@
               <div class="total"><strong id="total"></strong><span id="unit"></span></div>
               <div id="leaders"></div>
             </div>
+            <button id="note" aria-haspopup="dialog"><i data-icon="edit"></i><span data-da="Note">Note</span></button>
             <button id="undo"><i data-icon="undo"></i><span data-da="Fortryd">Undo</span></button>
           </div>
           <div id="keypad">
@@ -118,6 +119,7 @@
         </div>
       </div>
       <p class="summary" id="scope" aria-live="polite"></p>
+      <section id="setNotes" class="panel" hidden></section>
       <section id="insights">
         <div class="columns">
           <div>
@@ -159,6 +161,17 @@
     </section>
   </main>
 
+  <dialog id="noteDialog" aria-labelledby="noteTitle">
+    <form id="noteForm">
+      <div class="section-title"><h2 id="noteTitle" data-da="Note til sættet">Set note</h2><button type="button" class="close"><i data-icon="close"></i></button></div>
+      <p id="noteContext"></p>
+      <label><span data-da="Hvad vil du huske at sige i pausen?">What do you want to say at the break?</span>
+        <textarea id="noteText" rows="4" maxlength="2000" required></textarea>
+      </label>
+      <button class="btn primary" data-da="Gem note">Save note</button>
+      <button id="deleteNote" type="button" class="btn danger" data-da="Slet note" hidden>Delete note</button>
+    </form>
+  </dialog>
   <dialog id="profile">
     <form id="profileForm">
       <div class="section-title"><h2 id="profileTitle"></h2><button type="button" class="close"><i data-icon="close"></i></button></div>
@@ -179,12 +192,12 @@
   </dialog>
   <dialog id="transfer">
     <div class="section-title"><h2 data-da="Flyt data">Transfer data</h2><button class="close"><i data-icon="close"></i></button></div>
-    <p data-da="Data gemmes kun i denne browser. Gem alle spillere og kampe som JSON til gendannelse eller CSV til et regneark.">Data stays in this browser. Save all players and matches as JSON for backup or CSV for a spreadsheet.</p>
+    <p data-da="Data gemmes kun i denne browser. JSON indeholder alle spillere, fejl og noter. CSV indeholder kun fejl.">Data stays in this browser. JSON backs up all players, errors and notes. CSV contains only the error log.</p>
     <button class="btn" id="json"><i data-icon="download"></i><span data-da="Gem JSON">Export JSON</span></button>
     <button class="btn" id="csv"><i data-icon="download"></i><span data-da="Gem CSV">Export CSV</span></button>
     <button class="btn" id="import"><i data-icon="upload"></i><span data-da="Indlæs JSON">Import JSON</span></button>
     <input id="file" type="file" accept=".json,application/json" hidden>
-    <p data-da="Import tilføjer nye fejl og springer dubletter over.">Import adds new errors and skips duplicates.</p>
+    <p data-da="Import tilføjer nye fejl og noter og springer dubletter over.">Import adds new errors and notes and skips duplicates.</p>
     <button class="btn danger" id="clear"><i data-icon="trash"></i><span data-da="Slet alle lokale data">Clear all local data</span></button>
   </dialog>
   <dialog id="editor">

@@ -1,6 +1,6 @@
 import {
   errors, shots, zones, missedServe, isReturn, outcomeFor, localDay, emptyData, selectEntries, analyse, coachingPattern,
-  byMatch, validName, readData, mergeData, csv, opponentFor, setOpponent, namedEntries
+  byMatch, validName, readData, mergeData, csv, opponentFor, setOpponent, namedEntries, saveNote, setKey
 } from './tracker.mjs'
 import { icon } from './icons.mjs'
 
@@ -288,8 +288,72 @@ $('profileForm').onsubmit = event => {
   const players = renaming ? data.players.map(p => p === old ? player : p) : [...data.players, player]
   const rename = items => renaming ? items.map(e => e.player === old ? {...e, player} : e) : items
   $('profile').close()
-  save({...data, players, entries:rename(data.entries), opponents:rename(data.opponents), session:{...data.session, player}})
+  save({...data, players, entries:rename(data.entries), opponents:rename(data.opponents),
+    notes:rename(data.notes), session:{...data.session, player}})
   renderSession()
+}
+
+function noteContext(s) {
+  return [s.player, versus(opponentFor(data, s)), dayText(s.date), sessionText(s)].filter(Boolean).join(' · ')
+}
+
+function openNote(session) {
+  const existing = data.notes.find(n => setKey(n) === setKey(session))
+  const input = $('noteText')
+  input.value = existing?.text || ''
+  input.setCustomValidity('')
+  input.oninput = () => input.setCustomValidity('')
+  $('noteContext').textContent = noteContext(session)
+  $('deleteNote').hidden = !existing
+  function finish(next) {
+    $('noteDialog').close()
+    save(next)
+  }
+  $('noteForm').onsubmit = event => {
+    event.preventDefault()
+    let next
+    try { next = saveNote(data, session, input.value) }
+    catch {
+      input.setCustomValidity(t('Write a reminder before saving.', 'Skriv en note, før du gemmer.'))
+      input.reportValidity()
+      return
+    }
+    finish(next)
+  }
+  $('deleteNote').onclick = () => {
+    if (confirm(t('Delete this set note?', 'Slet denne note?') + '\n' + noteContext(session))) {
+      finish(saveNote(data, session, null))
+    }
+  }
+  $('noteDialog').showModal()
+  input.focus()
+  input.setSelectionRange(input.value.length, input.value.length)
+}
+$('note').onclick = () => openNote(data.session)
+
+function renderNotes(notes) {
+  const panel = $('setNotes')
+  const expanded = !!panel.querySelector('details[open]')
+  panel.replaceChildren()
+  panel.hidden = !notes.length
+  if (!notes.length) return
+  let list = panel
+  if (notes.length > 1) {
+    list = element('details')
+    list.open = expanded
+    list.append(element('summary', t('Set notes', 'Noter til sæt') + ' (' + notes.length + ')'))
+    panel.append(list)
+  }
+  const singleSet = filter.player && filter.match && filter.set && filter.from && filter.from === filter.to
+  for (const note of notes.reverse()) {
+    const article = element('article')
+    const content = element('div')
+    const title = t('Your note', 'Din note') + (singleSet ? '' : ' · ' + noteContext(note))
+    content.append(element('strong', title), element('p', note.text))
+    article.append(content, actionButton('edit', t('Edit note', 'Ret note') + ' · ' + noteContext(note),
+      () => openNote(note)))
+    list.append(article)
+  }
 }
 
 function buildCourt(id) {
@@ -327,6 +391,9 @@ function renderRecord() {
   $('leaders').textContent = ranking.slice(0,3).map(r => errorLabel(r.type) + '\u00a0' + r.count).join(' · ')
     || t('Tap an error below to start', 'Tryk på en fejl for at starte')
   $('undo').disabled = !last
+  const hasNote = data.notes.some(n => setKey(n) === setKey(data.session))
+  $('note').classList.toggle('has-note', hasNote)
+  label('note', hasNote ? t('Edit set note', 'Ret note til sættet') : t('Add set note', 'Tilføj note til sættet'))
   $('keypad').querySelectorAll('button').forEach((button,i) => {
     button.lastElementChild.textContent = counts[errors[i]]
   })
@@ -474,13 +541,14 @@ function renderReview() {
   $('filterOpponent').parentElement.hidden = !names.length
   options('filterOpponent', [['',all], ...names.map(name => [name,name])], opponent || '')
   for (const [field,id] of [['match','filterMatch'],['set','filterSet']]) {
-    const numbers = new Set([s[field], ...data.entries.map(e => e[field])])
+    const numbers = new Set([s[field], ...data.entries.map(e => e[field]), ...data.notes.map(n => n[field])])
     if (filter[field]) numbers.add(filter[field])
     options(id, [['',all], ...[...numbers].sort((a,b) => a-b).map(n => [n,n])], filter[field] || '')
   }
   $('from').value = from || ''
   $('to').value = to || ''
   const entries = selectEntries(namedEntries(data), filter)
+  renderNotes(selectEntries(namedEntries(data, data.notes), filter))
   const against = opponent || (filter.player && match && from && from === to
     ? opponentFor(data, {player:filter.player, date:from, match}) : '')
   const range = from && from === to ? dayText(from)
@@ -744,13 +812,19 @@ $('file').onchange = async () => {
     const backup = readData(await file.text())
     const merged = mergeData(data, backup)
     const added = merged.entries.length - data.entries.length
-    if (!confirm(t(`Import ${added} new errors? Existing errors will be kept.`,
-      `Tilføj ${added} nye fejl? Eksisterende fejl bevares.`))) return
+    const notes = merged.notes.length - data.notes.length
+    const summary = errorCount(added) + ' · ' + notes + t(notes === 1 ? ' note' : ' notes', notes === 1 ? ' note' : ' noter')
+    if (!confirm(t('Import new items?', 'Tilføj nye data?') + '\n' + summary)) return
     $('transfer').close()
     filter = {player:merged.session.player}
     save(merged)
-    notice(t('Imported ', 'Indlæst · ') + errorCount(added))
+    notice(t('Imported ', 'Indlæst · ') + summary)
   } catch (error) {
+    if (error.message === 'Note conflict') {
+      alert(t('This set already has a different note. Nothing imported.',
+        'Sættet har allerede en anden note. Intet indlæst.'))
+      return
+    }
     if (error.message === 'Opponent conflict') {
       alert(t('The same player, date and match number have different opponents. Nothing imported.',
         'Samme spiller, dato og kampnummer har forskellige modstandere. Intet indlæst.'))
@@ -762,8 +836,8 @@ $('file').onchange = async () => {
   }
 }
 $('clear').onclick = () => {
-  if (!confirm(t('Delete all players and errors from this browser? Export JSON first to keep a copy.',
-    'Slet alle spillere og fejl i denne browser? Gem først JSON for at beholde en kopi.'))) return
+  if (!confirm(t('Delete all players, errors and notes from this browser? Export JSON first to keep a copy.',
+    'Slet alle spillere, fejl og noter i denne browser? Gem først JSON for at beholde en kopi.'))) return
   $('transfer').close()
   filter = {player:'Player 1'}
   save(emptyData())

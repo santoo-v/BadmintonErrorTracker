@@ -128,11 +128,13 @@ main { padding: 30px 0 44px }
 .total { gap: 11px; font-size: 1.28rem; line-height: 1.15; font-weight: 550; align-items: baseline; margin: 1px 0 5px }
 .total strong { font-size: 2.85rem; font-weight: 700; letter-spacing: -.055em }
 #leaders { font-size: .92rem; color: #ecfff9; font-weight: 500; text-shadow: 0 1px 3px #004d40; white-space: pre-wrap }
-#undo {
+#note, #undo {
   border: 1px solid #ffffff88; color: white; background: #ffffff19;
   min-height: 48px; padding: 0 19px; flex: none;
 }
-#undo:enabled:hover { background: #ffffff30 }
+#note { margin-left: auto }
+#note:enabled:hover, #undo:enabled:hover { background: #ffffff30; color: white }
+#note.has-note { background: #fdf2be; color: #473807; border-color: #fdf2be }
 #undo:disabled { opacity: .8 }
 .section-title { justify-content: space-between; gap: 10px }
 #keypad { display: grid; gap: 12px; margin-top: 20px; min-width: 0 }
@@ -225,6 +227,22 @@ main { padding: 30px 0 44px }
 #details:has(.opponent-filter:not([hidden])) { grid-template-columns: repeat(5, minmax(0,1fr)) }
 #details label { margin: 0 }
 .summary { margin: 18px 0; font-weight: 550 }
+#setNotes {
+  margin-bottom: var(--gap); padding: 8px 16px; background: #fff9e6; border-color: #eddfae;
+  overflow-wrap: anywhere;
+}
+#setNotes summary { cursor: pointer; font-weight: 650; line-height: 44px }
+#setNotes article { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px }
+#setNotes article + article { border-top: 1px solid #eddfae }
+#setNotes article div { padding: 5px 0 }
+#setNotes strong { color: #725314; font-size: .86rem }
+#setNotes p { white-space: pre-wrap; color: var(--ink); margin-top: 3px; font-size: 1rem }
+#setNotes button { flex: none; color: #725314 }
+#noteContext { overflow-wrap: anywhere }
+#noteText {
+  font: inherit; font-size: 1rem; color: var(--ink); padding: 10px; border-radius: 10px;
+  background: #fffdf5; border: 1px solid #c8d6d3; resize: vertical; width: 100%;
+}
 .coaching, .card { padding: 24px 26px; overflow-wrap: anywhere }
 .coaching { margin-bottom: var(--gap) }
 .coaching h3 { font-size: 1.65rem; line-height: 1.24; margin: 15px 0 20px; max-width: 30ch }
@@ -302,7 +320,7 @@ label input, label select { width: 100% }
   .keys { gap: 7px }
   #keypad button { gap: 4px; padding: 9px; font-size: .94rem }
   .tally { padding-inline: 18px }
-  #undo { padding-inline: 10px }
+  #undo, #note { padding-inline: 10px }
   .tally::after { background-position: 70% 22% }
   .filters { gap: 10px }
   .presets button { padding: 0 8px }
@@ -366,7 +384,7 @@ label input, label select { width: 100% }
   .total strong { font-size: 1.65rem }
   #leaders { font-size: .8rem; line-height: 1.3 }
   .tally::after { background-size: auto 96%; background-position: 57% center; opacity: .25 }
-  #undo { min-height: 44px; font-size: .95rem }
+  #undo, #note { min-height: 44px; font-size: .95rem }
   #record h2 { font-size: .99rem; letter-spacing: -.01em }
   .section-title > span { font-size: .81rem }
   #keypad, .keys { gap: 7px; margin-top: 0 }
@@ -414,6 +432,7 @@ label input, label select { width: 100% }
   .entry { gap: 1px }
 }
 @media (max-width: 490px) {
+  #note, #undo { flex-direction: column; font-size: .75rem; line-height: 1.1; gap: 2px; padding: 2px 6px; min-width: 50px }
   .session { grid-template-columns: minmax(0,1fr) minmax(0,1fr); column-gap: 12px }
   .players { margin-right: 91px; justify-content: space-between }
   .date { max-width: 87px }

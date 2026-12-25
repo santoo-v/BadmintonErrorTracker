@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   errors, zones, outcomeFor, zoneFromCell, localDay, emptyData, selectEntries, analyse,
-  coachingPattern, byMatch, validName, readData, mergeData, csv, setOpponent, opponentFor, namedEntries
+  coachingPattern, byMatch, validName, readData, mergeData, csv, setOpponent, opponentFor, namedEntries, saveNote
 } from '../tracker.mjs'
 
 const sample = () => {
@@ -54,7 +54,7 @@ test('all 32 original cells fold into eight zones, using both halves and preserv
     }
   }
   const upgraded = readData(JSON.stringify(old))
-  assert.equal(upgraded.version,3)
+  assert.equal(upgraded.version,4)
   assert.deepEqual(upgraded.opponents,[])
   const {heat, tagged, mapped} = analyse(upgraded.entries)
   assert.equal(tagged,32)
@@ -217,6 +217,47 @@ test('opponent backups support v2 upgrades, empty matches, duplicate imports and
   }
 })
 
+test('set notes work without errors, follow filters and never enter error analysis or CSV', () => {
+  const data = setOpponent(emptyData(),'Anna')
+  data.players.push('Jon')
+  const session = data.session
+  const note = 'Relax shoulders\nFind space'
+  let next = saveNote(data,session,' ' + note + ' ')
+  assert.equal(next.notes[0].text,note)
+  assert.equal(next.entries.length,0)
+  assert.deepEqual(analyse(next.entries).ranking,[])
+  for (const change of [{match:2},{set:2},{player:'Jon'},{date:'2001-02-01'}]) {
+    next = saveNote(next,{...session,...change},'Another note')
+  }
+  assert.equal(next.notes.length,5)
+  assert.equal(selectEntries(next.notes,session)[0].text,note)
+  assert.equal(selectEntries(namedEntries(next,next.notes),{opponent:'Anna'}).length,2)
+  assert.ok(!csv(namedEntries(next)).includes('Find space'))
+  const edited = saveNote(next,session,'Move early')
+  assert.equal(edited.notes.length,5)
+  assert.equal(saveNote(edited,session,null).notes.length,4)
+  assert.equal(selectEntries(next.notes,session)[0].text,note)
+})
+
+test('v3 backups upgrade and v4 note conflicts and invalid data fail without replacing saved reminders', () => {
+  const {notes,...older} = sample()
+  older.version = 3
+  const data = readData(older)
+  assert.deepEqual(data,sample())
+  const one = saveNote(data,data.session,'Look up')
+  const other = saveNote(data,data.session,'Move')
+  assert.deepEqual(readData(JSON.stringify(one)),one)
+  assert.deepEqual(mergeData(data,one),one)
+  assert.deepEqual(mergeData(one,one),one)
+  assert.deepEqual(mergeData(one,data),one)
+  assert.throws(() => mergeData(one,other), /Note conflict/)
+  assert.equal(one.notes[0].text,'Look up')
+  assert.throws(() => readData({...one,notes:[...one.notes,...one.notes]}))
+  for (const change of [{text:'  '},{text:42},{text:'a'.repeat(2001)},{set:0},{player:'Unknown'}]) {
+    assert.throws(() => readData({...one,notes:[{...one.notes[0],...change}]}))
+  }
+})
+
 test('versioned backups round-trip and repeated import is idempotent', () => {
   const data = sample()
   const backup = readData(JSON.stringify(data))
@@ -233,7 +274,7 @@ test('versioned backups round-trip and repeated import is idempotent', () => {
 test('invalid data is rejected before merge, including inconsistent zones and shots', () => {
   const data = sample()
   const parse = changes => readData(JSON.stringify({...data, ...changes}))
-  assert.throws(() => parse({version:4}))
+  assert.throws(() => parse({version:5}))
   assert.throws(() => parse({players:['']}))
   assert.throws(() => parse({session:{...data.session, set:0}}))
   assert.throws(() => parse({entries:[...data.entries, data.entries[0]]}))

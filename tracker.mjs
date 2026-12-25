@@ -50,10 +50,11 @@ export function localDay(now = new Date()) {
 
 export function emptyData() {
   return {
-    version: 3,
+    version: 4,
     players: ['Player 1'],
     session: { player: 'Player 1', date: localDay(), match: 1, set: 1 },
     opponents: [],
+    notes: [],
     entries: []
   }
 }
@@ -62,6 +63,27 @@ export function emptyData() {
 // opponent still have different numbers, even on the same day.
 export function matchKey({player, date, match}) {
   return JSON.stringify([player, date, match])
+}
+
+export function setKey({player, date, match, set}) {
+  return JSON.stringify([player, date, match, set])
+}
+
+function validNote(text) {
+  return typeof text === 'string' && text.trim().length > 0 && text.length <= 2000
+    && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text)
+}
+
+// Keep reminders separate from the error stream, even for sets with no errors.
+export function saveNote(data, session, text) {
+  if (!validSession(session, new Set(data.players)) || (text !== null && !validNote(text))) {
+    throw new Error('Invalid note')
+  }
+  const {player,date,match,set} = session
+  const key = setKey(session)
+  const notes = data.notes.filter(item => setKey(item) !== key)
+  if (text !== null) notes.push({player,date,match,set,text:text.trim()})
+  return {...data, notes}
 }
 
 export function opponentFor(data, match = data.session) {
@@ -79,9 +101,9 @@ export function setOpponent(data, name) {
 }
 
 // Join names only for review and CSV. No changes to past errors, IDs or timestamps.
-export function namedEntries(data) {
+export function namedEntries(data, items = data.entries) {
   const names = new Map(data.opponents.map(item => [matchKey(item), item.name]))
-  return data.entries.map(e => ({...e, opponent:names.get(matchKey(e)) || ''}))
+  return items.map(e => ({...e, opponent:names.get(matchKey(e)) || ''}))
 }
 
 export function selectEntries(entries, {player, date, match, set, from, to, opponent}) {
@@ -176,12 +198,12 @@ function validSession(s, players) {
 export function readData(input) {
   const data = typeof input === 'string' ? JSON.parse(input) : input
   const invalid = () => { throw new Error('Invalid backup') }
-  if (![1,2,3].includes(data?.version) || !Array.isArray(data.players) || !Array.isArray(data.entries)) invalid()
+  if (![1,2,3,4].includes(data?.version) || !Array.isArray(data.players) || !Array.isArray(data.entries)) invalid()
   const players = new Set(data.players)
   if (players.size !== data.players.length || !data.players.every(validName)
     || !validSession(data.session, players)) invalid()
   const { player, date, match, set } = data.session
-  const labels = data.version === 3 ? data.opponents : []
+  const labels = data.version >= 3 ? data.opponents : []
   if (!Array.isArray(labels)) invalid()
   const matches = new Set()
   const opponents = labels.map(item => {
@@ -190,9 +212,18 @@ export function readData(input) {
     const {player, date, match, name} = item
     return {player, date, match, name}
   })
+  const reminders = data.version >= 4 ? data.notes : []
+  if (!Array.isArray(reminders)) invalid()
+  const sets = new Set()
+  const notes = reminders.map(item => {
+    if (!validSession(item, players) || !validNote(item.text) || sets.has(setKey(item))) invalid()
+    sets.add(setKey(item))
+    const {player,date,match,set,text} = item
+    return {player,date,match,set,text}
+  })
   const ids = new Set()
   const entries = data.entries.map(e => {
-    if (!validSession(e, players) || !(legacyTypes.includes(e.errorType) || (data.version === 3 && rankedTypes.includes(e.errorType)))
+    if (!validSession(e, players) || !(legacyTypes.includes(e.errorType) || (data.version >= 3 && rankedTypes.includes(e.errorType)))
       || typeof e.id !== 'string' || !/^[\w-]{1,100}$/.test(e.id) || ids.has(e.id)
       || typeof e.timestamp !== 'string' || !Number.isFinite(Date.parse(e.timestamp))
       || new Date(e.timestamp).toISOString() !== e.timestamp
@@ -218,11 +249,12 @@ export function readData(input) {
     if (e.incomingShot != null || e.landingZone != null) invalid()
     return entry
   })
-  return {version: 3, players: data.players, session: {player, date, match, set}, opponents, entries}
+  return {version: 4, players: data.players, session: {player, date, match, set}, opponents, notes, entries}
 }
 
 export function mergeData(current, backup) {
-  if (!current.entries.length && !current.opponents.length && current.players.length === 1 && current.players[0] === 'Player 1') {
+  if (!current.entries.length && !current.opponents.length && !current.notes.length
+    && current.players.length === 1 && current.players[0] === 'Player 1') {
     return backup
   }
   const opponents = new Map(current.opponents.map(item => [matchKey(item), item]))
@@ -230,6 +262,12 @@ export function mergeData(current, backup) {
     const key = matchKey(item)
     if (opponents.has(key) && opponents.get(key).name !== item.name) throw new Error('Opponent conflict')
     opponents.set(key, item)
+  }
+  const notes = new Map(current.notes.map(item => [setKey(item), item]))
+  for (const note of backup.notes) {
+    const key = setKey(note)
+    if (notes.has(key) && notes.get(key).text !== note.text) throw new Error('Note conflict')
+    notes.set(key, note)
   }
   const ids = new Map(current.entries.map(e => [e.id, e]))
   const added = []
@@ -242,6 +280,7 @@ export function mergeData(current, backup) {
     ...current,
     players: [...new Set([...current.players, ...backup.players])],
     opponents: [...opponents.values()],
+    notes: [...notes.values()],
     entries: [...current.entries, ...added].sort((a,b) => a.timestamp.localeCompare(b.timestamp))
   }
 }

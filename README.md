@@ -23,6 +23,12 @@ These phone previews use invented practice data.
 4. **Add detail only if convenient.** Tag the shot or the court zone in either order. The labels adapt to the last tap. Tap a selection again to clear it. Every new error [starts with blank optional tags](docs/fresh.png).
 5. **Open Insights between sets.** Read the first cue to the player. Return to Record and press **Set +** to keep the opponent and start the next set. Press **Match +** for the next match, even for a rematch. It opens Set 1. Changing date starts at Match 1, Set 1. Returning to an existing combination brings back its tally and opponent.
 
+### Leave a reminder for the break
+
+Tap **Note** beside Undo. [Write a short reminder](docs/note.png) and tap **Save note**. For example, “Relax your grip” or “Look for the open space.” Add another line for a second thought. You can save a note before the first error. The button turns yellow when the set has a note.
+
+Open **Insights** at the break to see your reminder first. **Set +** starts a fresh note. Earlier notes stay with their player, date, match and set. Review them in **History**, where the same filters apply. Tap the pencil to edit or delete a note. **Undo** only affects errors. Notes never affect counts or cues.
+
 ### Recognise a match by opponent
 
 The opponent is optional. Add it before play or after the last rally. Tap **vs** and the name to correct it, or clear the field and save to remove it. This updates all sets of the selected match. Each player has their own match numbers for each date. Use a fresh number for each match that day.
@@ -70,22 +76,23 @@ These are simple suggestions for practice. A parent or coach can adapt them to t
 
 ## Back up or share
 
-- In **Insights** or **History**, choose **Transfer data → Export JSON** to back up all players, the current session and all entries. Save the file outside the browser before clearing site data or changing phones.
+- In **Insights** or **History**, choose **Transfer data → Export JSON** to back up all players, the current session, errors and set notes. Save the file outside the browser before clearing site data or changing phones. Review personal notes before sharing a JSON file. CSV exports leave notes out.
 - To share a player's selected games, filter **History** and choose **Export CSV** above the log. This includes all matching entries, even if the list has a **Show more** button. **Transfer data → Export CSV** includes all players. Check names before sharing.
-- **Import JSON** validates a complete v1, v2 or v3 backup, previews the number of new entries and asks for confirmation. A fresh or cleared tracker restores the backup's players and session. Otherwise it merges players by name and errors by ID, keeping the active session. Exact duplicates are skipped. Invalid files, conflicting versions of the same ID or different opponent names for the same player, day and match number stop the import without changing existing data. Imports can restore entries previously deleted on this device.
+- **Import JSON** validates backups from versions 1 to 4, previews the number of new errors and notes and asks for confirmation. A fresh or cleared tracker restores the backup's players and session. Otherwise it merges players by name and errors by ID, keeping the active session. Exact duplicates are skipped. Invalid files, conflicting error IDs, different notes for the same set or different opponents for the same match stop the import without changing existing data. Imports can restore items previously deleted on this device.
 - CSV is a UTF-8 spreadsheet export with a header row. Names that could be interpreted as formulas are prefixed with an apostrophe. Use JSON for restoring data.
-- **Clear all local data** removes the tracker’s players, opponent names and entries in this browser after confirmation. It leaves the offline app and language preference in place.
+- **Clear all local data** removes the tracker’s players, opponent names, notes and errors in this browser after confirmation. It leaves the offline app and language preference in place.
 
 ## Data format
 
-The browser keeps the original localStorage key `shuttlelog.v1` so old data can be upgraded in place. The saved object and new JSON backups use format version 3. Older backups start with no named opponents. The EN/DA choice is stored separately. A short valid example follows.
+The browser keeps the original localStorage key `shuttlelog.v1` so old data can be upgraded in place. The saved object and new JSON backups use format version 4. Older backups start with no notes. The EN/DA choice is stored separately. A short valid example follows.
 
 ```json
 {
-  "version": 3,
+  "version": 4,
   "players": ["Freja"],
   "session": {"player": "Freja", "date": "2026-03-19", "match": 1, "set": 1},
   "opponents": [{"player": "Freja", "date": "2026-03-19", "match": 1, "name": "Ida L"}],
+  "notes": [{"player": "Freja", "date": "2026-03-19", "match": 1, "set": 1, "text": "Relax your grip."}],
   "entries": [
     {
       "id": "sample-1",
@@ -106,6 +113,7 @@ The browser keeps the original localStorage key `shuttlelog.v1` so old data can 
 
 - The player name has 1–60 characters. Match and set are positive integers up to 999. The date is the selected local playing day. The timestamp is the UTC instant of recording and stays unchanged on edit. On a new day the app reopens with the last player and today's date.
 - `opponents` holds one name (1–60 characters) per named match. An unnamed match has no row. A label stays available even if the last error is undone. Moving an error to another match in History uses that match's opponent. CSV includes the opponent on each row. Check both players' names before sharing.
+- `notes` holds one optional multiline reminder of up to 2,000 characters per set. It can exist without any error entries.
 - New entries use the four English button names for `errorType`. `shot` and `zone` describe the player's own stroke. Missed returns keep those fields null and instead include `incomingShot` and `landingZone`. Shot tags are Clear, Drop, Smash or null. Earlier Serve Fault and Missed serve return entries stay in History, Insights and exports. CSV appends `opponent`, `incomingShot` and `landingZone` after `outcome`.
 - `outcome` remains in JSON and CSV for compatibility. New records derive it from Net or Out and otherwise leave it null. Earlier Out–Back, Out–Side and Out–Wide records count together as Out. History and exports keep their original categories. Earlier Missed Drop, Missed Smash and Other retain their own counts. They never imply an incoming shot.
 - `zone` is one of the eight English names below, or null when the player’s position was not tagged. `cell` is null for all new entries.
@@ -146,7 +154,8 @@ node tests/browser.cjs
 
 | Check | Result |
 | --- | --- |
-| Data tests, Node 24 | 13 passed, including all 32 legacy cells, eight origin totals, independent shot counts, validation, date boundaries, grouping, CSV and merge behaviour |
+| Data tests, Node 24 | 15 passed, including all 32 legacy cells, eight origin totals, independent shot counts, validation, date boundaries, grouping, CSV and merge behaviour |
+| Set notes | Saved with no errors, edited multiline reminders, changed sets and players, filtered notes by opponent, cancelled and confirmed removal, restored JSON and checked CSV excludes notes |
 | Offline Edge and WebKit, simulated touch at 390 × 844 | First tap saved immediately. Recorded 24 mistakes across all four types, undid an extra tap and restored it |
 | Opponents | Added a nickname after the first error, corrected it across sets and checked filtering, CSV, conflicting names, offline v2 upgrade and removal |
 | Switching and review | Passed player, match, set and date filters, individual edit, cancelled delete and confirmed delete |
