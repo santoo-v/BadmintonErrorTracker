@@ -305,7 +305,7 @@ function buildCourt(id) {
   grid.replaceChildren(...buttons)
 }
 
-const symbols = ['net','side','serve','receive','reach','swing']
+const symbols = ['net','side','reach','swing']
 function buildKeys() {
   $('ownKeys').replaceChildren()
   $('returnKeys').replaceChildren()

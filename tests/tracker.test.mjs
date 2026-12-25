@@ -126,15 +126,18 @@ test('only explicit shots count, separately for each type, without leaking into 
   assert.equal(coachingPattern(analyse(copy.entries.filter(e => e.errorType !== 'Out–Back'))),'Net')
 })
 
-test('six buttons keep own shots and missed returns separate in rankings, maps and backups', () => {
-  assert.deepEqual(errors,['Net','Out','Serve Fault','Missed serve return',"Couldn't reach",'Swung and missed'])
+test('four live buttons and both historical serve types keep their own counts and round-trip', () => {
+  assert.deepEqual(errors,['Net','Out',"Couldn't reach",'Swung and missed'])
   const data = sample()
-  data.entries = errors.map((errorType,i) => ({
+  const priorTypes = ['Net','Out','Serve Fault','Missed serve return',"Couldn't reach",'Swung and missed']
+  data.entries = priorTypes.map((errorType,i) => ({
     ...data.entries[i], errorType, outcome:outcomeFor(errorType), shot:i===1?'Clear':null, zone:i<3?'Back left':null,
     ...(i<3?{}:{incomingShot:i===3?null:'Smash',landingZone:i===5?null:'Front left'})
   }))
   const stats = analyse(data.entries)
-  assert.deepEqual(stats.ranking.map(r=>r.type),errors)
+  assert.deepEqual(stats.ranking.map(r=>r.type),priorTypes)
+  assert.equal(stats.counts['Serve Fault'],1)
+  assert.equal(stats.counts['Missed serve return'],1)
   assert.equal(stats.tagged,3)
   assert.equal(stats.returns,3)
   assert.equal(stats.located,2)

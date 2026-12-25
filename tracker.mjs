@@ -1,11 +1,12 @@
-// The order also breaks ties in the ranking. The English names are the file format.
+// The English names are the file format.
 export const missedServe = 'Missed serve return'
-const missedReturns = [missedServe, "Couldn't reach", 'Swung and missed']
-export const errors = ['Net', 'Out', 'Serve Fault', ...missedReturns]
-export const isReturn = type => missedReturns.includes(type)
+const missedReturns = ["Couldn't reach", 'Swung and missed']
+export const errors = ['Net', 'Out', ...missedReturns]
+export const isReturn = type => type === missedServe || missedReturns.includes(type)
 // Legacy categories remain editable and exportable without guessing who hit the shot.
 const legacyTypes = ['Net', 'Out–Back', 'Out–Side', 'Out–Wide', 'Missed Drop', 'Missed Smash', 'Serve Fault', 'Other']
-const rankedTypes = [...errors, 'Missed Drop', 'Missed Smash', 'Other']
+// Keep the previous tie order for sets that already include serve errors.
+const rankedTypes = ['Net', 'Out', 'Serve Fault', missedServe, ...missedReturns, 'Missed Drop', 'Missed Smash', 'Other']
 
 export const shots = ['Clear', 'Drop', 'Smash']
 
@@ -191,7 +192,7 @@ export function readData(input) {
   })
   const ids = new Set()
   const entries = data.entries.map(e => {
-    if (!validSession(e, players) || !(legacyTypes.includes(e.errorType) || (data.version === 3 && errors.includes(e.errorType)))
+    if (!validSession(e, players) || !(legacyTypes.includes(e.errorType) || (data.version === 3 && rankedTypes.includes(e.errorType)))
       || typeof e.id !== 'string' || !/^[\w-]{1,100}$/.test(e.id) || ids.has(e.id)
       || typeof e.timestamp !== 'string' || !Number.isFinite(Date.parse(e.timestamp))
       || new Date(e.timestamp).toISOString() !== e.timestamp

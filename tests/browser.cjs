@@ -54,8 +54,7 @@ async function run(browser) {
     assert.equal(e.zone,null)
     assert.equal(await p.locator('#shots [aria-pressed=true], #court [aria-pressed=true]').count(),0)
     assert.ok(!e.incomingShot && !e.landingZone)
-    assert.equal(await p.locator('#shots button:enabled').count(),
-      ['Serve Fault','Missed serve return'].includes(e.errorType) ? 0 : 3)
+    assert.equal(await p.locator('#shots button:enabled').count(),3)
   }
   const zone = name => tap('#court [data-zone="' + name + '"]')
   const go = name => tap('[data-page="' + name + '"]')
@@ -127,19 +126,16 @@ async function run(browser) {
       await top()
     }
   }
-  assert.equal(await p.locator('#keypad button').count(),6)
+  assert.equal(await p.locator('#ownKeys button').count(),2)
+  assert.equal(await p.locator('#returnKeys button').count(),2)
   assert.deepEqual(await p.locator('#keypad button span').allTextContents(),
-    ['Net','Out','Serve Fault','Missed serve return',"Couldn't reach",'Swung and missed'])
-  for (const [type,count] of Object.entries({side:6,serve:2,receive:2,reach:3,swing:2})) {
+    ['Net','Out',"Couldn't reach",'Swung and missed'])
+  for (const [type,count] of Object.entries({side:8,reach:4,swing:3})) {
     for (let i=0; i<count; i++) {
       await record(type)
       await assertFresh()
       if (type === 'side' && i < 3) await stroke('Clear')
       if (type === 'side' && i === 1) await zone('Mid-back right')
-      if (type === 'receive') {
-        assert.ok(await p.isVisible('#serveInfo'))
-        assert.ok(!await p.isVisible('#shots'))
-      }
       if (type === 'reach' && i === 1) {
         await stroke('Drop')
         await zone('Front left')
@@ -184,7 +180,7 @@ async function run(browser) {
   await tap('#undo')
   const entries = (await state()).entries
   assert.deepEqual(entries.filter(e=>e.zone).map(e=>e.zone), ['Back left','Back left','Mid-front left','Front right','Mid-back right'])
-  assert.deepEqual(await p.locator('#keypad strong').allTextContents(), ['9','6','2','2','3','2'])
+  assert.deepEqual(await p.locator('#keypad strong').allTextContents(), ['9','8','4','3'])
   console.log('24 errors, fresh optional tags, either order, toggle, undo and restore passed')
   await tap('#setPlus')
   assert.equal(await content('#total'), '0')
@@ -207,7 +203,7 @@ async function run(browser) {
   assert.equal(await content('#opponent'),'Opponent')
   assert.equal(await content('#set'),'1')
   await opponent('Sofie')
-  await record('serve')
+  await record('side')
   await tap('#addPlayer')
   await p.fill('#name','   ')
   await tap('#profile .primary')
@@ -221,7 +217,7 @@ async function run(browser) {
   assert.equal(await content('#total'), '1')
   await p.selectOption('#player', '0')
   assert.equal(await content('#opponent'),'vs Sofie')
-  assert.equal(await content('#last').then(s=>s.includes('Serve Fault')), true)
+  assert.match(await content('#last'), /Out/)
   await tap('#matchMinus')
   assert.equal(await content('#opponent'),'vs Ida L')
   assert.equal(await content('#total'), '24')
@@ -241,7 +237,7 @@ async function run(browser) {
   assert.equal(await content('#ranking .rank:first-child b'), '9')
   assert.equal(await content('#ranking .rank:first-child span'), '38%')
   assert.equal(await content('#ranking .rank:first-child small'), '5 drops · 1 smash · 3 unknown')
-  assert.equal(await content('#ranking .rank:nth-child(2) small'), '3 clears · 3 unknown')
+  assert.equal(await content('#ranking .rank:nth-child(2) small'), '3 clears · 5 unknown')
   assert.match(await content('#coaching'), /Give your drops more room over the net/)
   assert.equal(await content('#coverage'), '5 of 17 errors tagged')
   assert.equal(await content('#heat [data-zone="Back left"] strong'), '2')
@@ -266,7 +262,7 @@ async function run(browser) {
   await tap('#filters')
   await p.selectOption('#filterOpponent','Sofie')
   assert.match(await content('#scope'), /vs Sofie · 1 error$/)
-  assert.equal(await content('#ranking .rank:first-child strong'),'Serve Fault')
+  assert.equal(await content('#ranking .rank:first-child strong'),'Out')
   assert.equal(await content('#coverage'),'0 of 1 errors tagged')
   await p.selectOption('#filterOpponent','Ida L')
   assert.match(await content('#scope'), /vs Ida L · 25 errors$/)
@@ -302,6 +298,8 @@ async function run(browser) {
   await tap('#filters')
   await tap('.entry:first-child button:first-of-type')
   assert.match(await content('#editOpponent'), /Sofie/)
+  assert.deepEqual(await p.locator('#editType option').allTextContents(),
+    ['Net','Out',"Couldn't reach",'Swung and missed'])
   await p.fill('#editMatch','1')
   assert.match(await content('#editOpponent'), /Ida L/)
   await p.fill('#editMatch','2')
@@ -371,7 +369,8 @@ async function run(browser) {
   assert.deepEqual(await state(), JSON.parse(backup))
   await tap('#da')
   assert.equal(await content('#opponent'),'mod Ida L')
-  assert.equal(await content('#keypad .serve span'),'Servefejl')
+  assert.deepEqual(await p.locator('#keypad button span').allTextContents(),
+    ['Net','Ud','Nåede den ikke','Slog forbi'])
   console.log('Edit, delete and cancel, CSV, JSON, clear, restore, duplicate import, offline reload and Danish passed')
 
   for (const [width,height] of [[320,568],[360,740],[375,667],[390,844],[768,1024],[900,750],[1366,920]]) {
@@ -386,10 +385,12 @@ async function run(browser) {
       return {
         courtBottom:rect('#court').bottom, navTop:rect('nav').top,
         smallestZone:Math.min(...Array.from(document.querySelectorAll('#court button'), el => el.offsetHeight)),
-        zoneWidth:rect('#court button').width
+        zoneWidth:rect('#court button').width,
+        keyWidth:rect('#ownKeys button').width, pairWidth:rect('#ownKeys').width
       }
     })
     assert.ok(layout.smallestZone >= 44 && layout.zoneWidth >= 120, 'Small zone at ' + width)
+    assert.ok(layout.keyWidth >= layout.pairWidth * 0.46, 'Error button too narrow at ' + width)
     if (width < 700 && height >= 667) assert.ok(layout.courtBottom <= layout.navTop,
       'Court clipped at ' + width + ' ' + JSON.stringify(layout))
     if (width === 320) {
