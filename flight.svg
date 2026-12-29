@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 150" fill="none">
+  <defs>
+    <linearGradient id="trail" x1="0%" x2="100%">
+      <stop stop-color="#55ddb4" stop-opacity="0"/>
+      <stop offset="1" stop-color="#98ffd4" stop-opacity=".85"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#trail)">
+    <path d="M-20 130 158 29l-2 5zM6 156 144 68l-2 5zM-25 142 122 56l6 1zM86 170 175 110l-4 6zM52 157l93-61-3 6z"/>
+  </g>
+  <g transform="translate(211 68) rotate(-120) scale(.93)">
+    <g fill="#a6f5ce">
+      <path d="M-17 18-51-34q3-11 13-9l16 31-10 3z"/>
+      <path d="M-26-10-38-44q5-9 17-5l7 36zm16-4-7-36q6-8 17-4l-1 40z"/>
+      <path d="m3-14 1-40q11-4 17 5l-8 36zm14 1 8-36q10-2 16 6L28-9zm15 5 12-33q9 0 11 10L18 19z"/>
+      <path d="M-28-6Q0-15 29-5l-12 21h-6l6-20L7 16H2V-6L-2 16h-5l-9-20 5 20h-6zM-17 19h34v5h-34z"/>
+    </g>
+    <path fill="#edfff7" d="M-16 28h32a16 16 0 0 1-32 0"/>
+  </g>
+</svg>

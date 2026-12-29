@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#006957">
+  <meta name="author" content="Santhosh Kumar Vanaparthi">
+  <title>ShuttleLog · Badminton Error Tracker</title>
+  <link rel="icon" href="./icon.svg">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="shell header">
+      <h1><img src="./icon.svg" width="38" height="38" alt="">ShuttleLog</h1>
+      <nav>
+        <button data-page="record" aria-current="page"><i data-icon="record"></i><span data-da="Registrér">Record</span></button>
+        <button data-page="insights"><i data-icon="insights"></i><span data-da="Indsigt">Insights</span></button>
+        <button data-page="history"><i data-icon="history"></i><span data-da="Historik">History</span></button>
+        <button id="about" aria-haspopup="dialog" aria-controls="aboutDialog"><i data-icon="info"></i><span data-da="Om appen">About</span></button>
+      </nav>
+      <div class="utilities">
+        <span class="status"><i data-icon="ready"></i><span id="status"></span></span>
+        <div class="languages"><button lang="en" id="en">EN</button><button lang="da" id="da">DA</button></div>
+      </div>
+    </div>
+  </header>
+  <main class="shell">
+    <noscript>Turn on JavaScript to record errors on this device.</noscript>
+    <p id="warning" role="alert" hidden></p>
+    <section id="record">
+      <div class="session panel">
+        <div class="players">
+          <div class="person">
+            <label class="picker">
+              <i class="avatar" data-icon="user"></i>
+              <strong id="playerName"></strong><i data-icon="down"></i>
+              <select id="player" class="overlay"></select>
+            </label>
+            <button id="addPlayer"><i data-icon="addUser"></i></button>
+          </div>
+          <button id="opponent" aria-haspopup="dialog"><i></i><span></span></button>
+        </div>
+        <label class="picker date">
+          <i data-icon="calendar"></i><span><span id="today" data-da="I dag, ">Today, </span><span id="day"></span></span><i data-icon="down"></i>
+          <input type="date" id="date" max="9999-12-31" class="overlay" required>
+        </label>
+        <div class="stepper">
+          <span data-da="Kamp">Match</span>
+          <div><button id="matchMinus"><i data-icon="minus"></i></button><strong id="match"></strong><button id="matchPlus"><i data-icon="plus"></i></button></div>
+        </div>
+        <div class="stepper">
+          <span data-da="Sæt">Set</span>
+          <div><button id="setMinus"><i data-icon="minus"></i></button><strong id="set"></strong><button id="setPlus"><i data-icon="plus"></i></button></div>
+        </div>
+      </div>
+      <div class="columns">
+        <div class="logging">
+          <div class="tally">
+            <div aria-live="polite" aria-atomic="true">
+              <div class="eyebrow" data-da="Dette sæt">This set</div>
+              <div class="total"><strong id="total"></strong><span id="unit"></span></div>
+              <div id="leaders"></div>
+            </div>
+            <button id="note" aria-haspopup="dialog"><i data-icon="edit"></i><span data-da="Note">Note</span></button>
+            <button id="undo"><i data-icon="undo"></i><span data-da="Fortryd">Undo</span></button>
+          </div>
+          <div id="keypad">
+            <div class="section-title">
+              <h2 id="errorTitle" data-da="Eget slag">Our shot</h2>
+              <div class="latest"><i data-icon="clock"></i><span id="last" aria-live="polite"></span></div>
+            </div>
+            <div class="keys" id="ownKeys" role="group" aria-labelledby="errorTitle"></div>
+            <h2 id="returnTitle" data-da="Misset retur">Missed return</h2>
+            <div class="keys" id="returnKeys" role="group" aria-labelledby="returnTitle"></div>
+          </div>
+        </div>
+        <div class="tagging">
+          <section class="panel shot-row">
+            <div class="section-title" id="shotTitle">
+              <h2><i data-icon="serve"></i><span id="shotLabel"></span></h2>
+              <span class="badge" data-da="Valgfrit">Optional</span>
+            </div>
+            <div id="shots" role="group" aria-labelledby="shotTitle"></div>
+            <strong id="serveInfo" hidden data-da="Serv">Serve</strong>
+          </section>
+          <section class="panel court-panel">
+            <div class="section-title" id="originTitle">
+              <h2 id="zoneLabel"></h2>
+              <span class="badge" data-da="Valgfrit">Optional</span>
+            </div>
+            <p id="zoneHelp"></p>
+            <div id="court" class="court" role="group" aria-labelledby="originTitle"></div>
+            <div class="zone-line"><i data-icon="location"></i><span id="zone" aria-live="polite"></span>
+              <button id="untag" hidden data-da="Fjern">Remove</button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <section id="review" hidden>
+      <div class="section-title review-title">
+        <h2 id="reviewTitle"></h2>
+        <button id="backup" class="btn"><i data-icon="download"></i><span data-da="Flyt data">Transfer data</span></button>
+      </div>
+      <div class="panel filters">
+        <select id="filterPlayer"></select>
+        <div class="presets">
+          <button id="current" data-da="Dette sæt">This set</button>
+          <button id="whole" data-da="Denne kamp">This match</button>
+          <button id="all" data-da="Alle kampe">All matches</button>
+        </div>
+        <button id="filters" aria-expanded="false" aria-controls="details"><i data-icon="filter"></i><span data-da="Filtre">Filters</span></button>
+        <div id="details" hidden>
+          <label><span data-da="Kamp">Match</span><select id="filterMatch"></select></label>
+          <label><span data-da="Sæt">Set</span><select id="filterSet"></select></label>
+          <label><span data-da="Fra">From</span><input id="from" type="date"></label>
+          <label><span data-da="Til">To</span><input id="to" type="date"></label>
+          <label class="opponent-filter"><span data-da="Modstander">Opponent</span><select id="filterOpponent"></select></label>
+        </div>
+      </div>
+      <p class="summary" id="scope" aria-live="polite"></p>
+      <section id="setNotes" class="panel" hidden></section>
+      <section id="insights">
+        <div class="columns">
+          <div>
+            <div id="coaching" class="coaching"></div>
+            <div class="panel card">
+              <h3 data-da="Hyppigste fejl">Top errors</h3>
+              <p id="split"></p>
+              <div id="ranking"></div>
+            </div>
+          </div>
+          <div class="panel court-panel">
+            <h3 id="heatTitle"></h3>
+            <div id="heatMode" class="presets" hidden>
+              <button id="origins" data-da="Slået fra">Played from</button>
+              <button id="landings" data-da="Landet i">Landed in</button>
+            </div>
+            <p id="coverage"></p>
+            <p id="mapped" hidden></p>
+            <div id="heat" class="court"></div>
+            <div id="legend"></div>
+          </div>
+        </div>
+        <div class="panel card">
+          <div class="section-title">
+            <h3 data-da="Udvikling pr. kamp">Match trends</h3>
+            <button id="showAll" class="link" data-da="Vis alle kampe">Show all matches</button>
+          </div>
+          <div id="trends"></div>
+        </div>
+      </section>
+      <section id="history" class="panel card">
+        <div class="section-title">
+          <h3 data-da="Registrerede fejl">Error log</h3>
+          <button id="exportView" class="link"><i data-icon="download"></i><span data-da="Gem som CSV">Export CSV</span></button>
+        </div>
+        <div id="log"></div>
+        <button id="more" class="btn" data-da="Vis flere">Show more</button>
+      </section>
+    </section>
+    <footer>
+      <button id="credit" aria-haspopup="dialog" aria-controls="aboutDialog">
+        <span><span data-da="Udviklet af">Developed by</span> <strong>Santhosh Kumar Vanaparthi</strong></span>
+      </button>
+    </footer>
+  </main>
+
+  <dialog id="aboutDialog" aria-labelledby="aboutTitle">
+    <div class="section-title">
+      <h2 id="aboutTitle" data-da="Om ShuttleLog">About ShuttleLog</h2>
+      <span class="badge" id="appVersion"></span>
+      <button type="button" class="close" autofocus><i data-icon="close"></i></button>
+    </div>
+    <div class="developer">
+      <img src="./icon.svg" width="44" height="44" alt="">
+      <div><span data-da="Udviklet af">Developed by</span><strong>Santhosh Kumar Vanaparthi</strong></div>
+    </div>
+    <p data-da="Spørgsmål eller idéer? Skriv til mig, eller find mig i Billund Badminton Klub.">Questions or ideas? Email me or find me at Billund Badminton Klub.</p>
+    <a class="btn" href="mailto:santosh.v.kumar@gmail.com"><i data-icon="mail"></i>santosh.v.kumar@gmail.com</a>
+    <h3 data-da="Om træningsrådene">Coaching tips</h3>
+    <p data-da="Rådene bygger kun på de fejl, du registrerer. Tal om dem med spilleren og træneren.">Tips reflect only the errors you record. Talk them over with the player and coach.</p>
+    <h3 data-da="Dine data">Your data</h3>
+    <p data-da="Kampe og noter gemmes i denne browser. De følger ikke med, når du sender mig en mail.">Matches and notes are saved in this browser. The email link opens a message with no records attached.</p>
+    <small data-da="© 2025–2026 Santhosh Kumar Vanaparthi. Alle rettigheder forbeholdes.">© 2025–2026 Santhosh Kumar Vanaparthi. All rights reserved.</small>
+  </dialog>
+
+  <dialog id="noteDialog" aria-labelledby="noteTitle">
+    <form id="noteForm">
+      <div class="section-title"><h2 id="noteTitle" data-da="Note til sættet">Set note</h2><button type="button" class="close"><i data-icon="close"></i></button></div>
+      <p id="noteContext"></p>
+      <label><span data-da="Hvad sagde du til spilleren, eller hvad vil du sige i pausen?">What did you tell the player, or what would you like to say at the break?</span>
+        <textarea id="noteText" rows="4" maxlength="2000" required></textarea>
+      </label>
+      <button class="btn primary" data-da="Gem note">Save note</button>
+      <button id="deleteNote" type="button" class="btn danger" data-da="Slet note" hidden>Delete note</button>
+    </form>
+  </dialog>
+  <dialog id="profile">
+    <form id="profileForm">
+      <div class="section-title"><h2 id="profileTitle"></h2><button type="button" class="close"><i data-icon="close"></i></button></div>
+      <label><span data-da="Spillernavn">Player name</span><input id="name" maxlength="60" required autocomplete="off"></label>
+      <p id="profileHelp"></p>
+      <button class="btn primary" data-da="Gem">Save</button>
+    </form>
+  </dialog>
+  <dialog id="matchDialog" aria-labelledby="matchTitle">
+    <form id="opponentForm">
+      <div class="section-title"><h2 id="matchTitle"></h2><button type="button" class="close"><i data-icon="close"></i></button></div>
+      <p id="matchPlayer"></p>
+      <label><span data-da="Modstander (valgfrit)">Opponent (optional)</span><input id="opponentName" maxlength="60" autocomplete="off" list="knownOpponents"></label>
+      <datalist id="knownOpponents"></datalist>
+      <p data-da="Navnet gælder alle sæt i denne kamp. Brug + ved Kamp til en ny kamp.">This name applies to every set in this match. For a new match, use + beside Match.</p>
+      <button class="btn primary" data-da="Gem">Save</button>
+    </form>
+  </dialog>
+  <dialog id="transfer">
+    <div class="section-title"><h2 data-da="Flyt data">Transfer data</h2><button class="close"><i data-icon="close"></i></button></div>
+    <p data-da="Data gemmes kun i denne browser. JSON indeholder alle spillere, fejl og noter. CSV indeholder kun fejl.">Data stays in this browser. JSON backs up all players, errors and notes. CSV contains only the error log.</p>
+    <button class="btn" id="json"><i data-icon="download"></i><span data-da="Gem JSON">Export JSON</span></button>
+    <button class="btn" id="csv"><i data-icon="download"></i><span data-da="Gem CSV">Export CSV</span></button>
+    <button class="btn" id="import"><i data-icon="upload"></i><span data-da="Indlæs JSON">Import JSON</span></button>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+    <p data-da="Import tilføjer nye fejl og noter og springer dubletter over.">Import adds new errors and notes and skips duplicates.</p>
+    <button class="btn danger" id="clear"><i data-icon="trash"></i><span data-da="Slet alle lokale data">Clear all local data</span></button>
+  </dialog>
+  <dialog id="editor">
+    <form id="editForm">
+      <div class="section-title"><h2 data-da="Ret fejl">Edit error</h2><button type="button" class="close"><i data-icon="close"></i></button></div>
+      <label><span data-da="Spiller">Player</span><select id="editPlayer"></select></label>
+      <label><span data-da="Dato">Date</span><input type="date" id="editDate" max="9999-12-31" required></label>
+      <div class="pair">
+        <label><span data-da="Kamp">Match</span><input type="number" id="editMatch" min="1" max="999" required></label>
+        <label><span data-da="Sæt">Set</span><input type="number" id="editSet" min="1" max="999" required></label>
+      </div>
+      <p id="editOpponent" hidden></p>
+      <label><span data-da="Fejl">Error</span><select id="editType"></select></label>
+      <label><span id="editShotLabel"></span><select id="editShot"></select></label>
+      <label><span id="editZoneLabel"></span><select id="editZone"></select></label>
+      <button class="btn primary" data-da="Gem ændringer">Save changes</button>
+    </form>
+  </dialog>
+  <div id="notice" role="status" hidden><span></span><button id="restore" data-da="Gendan">Restore</button></div>
+</body>
+</html>
